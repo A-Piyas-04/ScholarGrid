@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Any, Dict, Iterable, List, Optional
 
 import numpy as np
 import pandas as pd
@@ -20,7 +20,8 @@ from .bm25 import BM25Index
 from .config import Config
 from .embeddings import Embedder, paper_text
 from .index import NeighborIndex
-from .phrase import PhraseIndex
+from .links import NeighborView, PaperLinks
+from .phrase import DiskPhraseIndex, PhraseIndex
 from .utils import ensure_dir, get_logger, l2_normalize, load_json, save_json
 
 log = get_logger("artifacts")
@@ -124,7 +125,7 @@ class Bundle:
     index: Optional[NeighborIndex] = None
     path: str = ""
     embedder_error: Optional[str] = None
-    phrase: Optional[PhraseIndex] = None
+    phrase: Any = None
     acronyms: Dict = field(default_factory=dict)
     facets: pd.DataFrame = field(default_factory=pd.DataFrame)
     problems: pd.DataFrame = field(default_factory=pd.DataFrame)
@@ -135,6 +136,47 @@ class Bundle:
     foundations: pd.DataFrame = field(default_factory=pd.DataFrame)
     reading_paths: Dict = field(default_factory=dict)
     gaps: Dict = field(default_factory=dict)
+    links: Any = None
+    _ids: Any = field(default=None, repr=False)
+    _unit: Any = field(default=None, repr=False)
+
+    def unit_vectors(self) -> np.ndarray:
+        """All paper vectors, float32 and length 1. Serving files already are, so nothing is copied."""
+        if self._unit is None:
+            ready = isinstance(self.embeddings, np.memmap) and self.embeddings.dtype == np.float32
+            self._unit = self.embeddings if ready else l2_normalize(np.asarray(self.embeddings, dtype=np.float32))
+        return self._unit
+
+    def row_of(self, arxiv_id: str) -> Optional[int]:
+        """Row number of a paper, or ``None``. Uses a sorted id array (a few MB) instead of a dict."""
+        return self.ids.get(arxiv_id)
+
+    @property
+    def ids(self) -> IdIndex:
+        if self._ids is None:
+            self._ids = IdIndex(self.df["arxiv_id"])
+        return self._ids
+
+    def rows_of(self, arxiv_ids: Iterable[str]) -> List[int]:
+        return [i for i in (self.row_of(a) for a in arxiv_ids) if i is not None]
+
+
+class IdIndex:
+    def __init__(self, ids: pd.Series):
+        arr = np.array([str(a).encode("ascii", "replace") for a in ids.tolist()] or [b""], dtype="S")
+        self.n = len(ids)
+        self.order = np.argsort(arr, kind="stable").astype(np.int32)
+        self.sorted = arr[self.order]
+
+    def __contains__(self, arxiv_id: object) -> bool:
+        return self.get(str(arxiv_id)) is not None
+
+    def get(self, arxiv_id: str) -> Optional[int]:
+        key = str(arxiv_id).encode("ascii", "replace")
+        if not self.n or len(key) > self.sorted.dtype.itemsize:
+            return None
+        j = int(np.searchsorted(self.sorted, np.array(key, dtype=self.sorted.dtype)))
+        return int(self.order[j]) if j < self.n and self.sorted[j] == key else None
 
 
 def _load_optional(path: str, default):
@@ -149,7 +191,13 @@ def _npy_optional(path: str) -> Optional[np.ndarray]:
     return np.load(path) if os.path.exists(path) else None
 
 
-def load_papers(out: str) -> pd.DataFrame:
+def load_papers(out: str, serving: bool = True) -> pd.DataFrame:
+    """A release's papers. With ``serving`` and a prepared ``serve/`` folder the text stays on disk."""
+    from .serving import PAPERS_ARROW, read_papers, serve_dir
+
+    arrow = os.path.join(serve_dir(out), PAPERS_ARROW)
+    if serving and os.path.exists(arrow):
+        return read_papers(arrow)
     pq = os.path.join(out, PAPERS_PARQUET)
     if os.path.exists(pq):
         df = pd.read_parquet(pq)
@@ -197,10 +245,15 @@ def load_bundle(cfg: Config, directory: Optional[str] = None) -> Bundle:
     the one the bundle was built with, the bundle still loads with
     ``embedder=None`` so the app falls back to BM25 search."""
     from .release import resolve_bundle_dir
+    from .search import FULL_SCAN_MAX
+    from .serving import VECTORS_NPY, serve_dir
 
     out = directory or resolve_bundle_dir(cfg)
     df = load_papers(out)
-    emb_path = os.path.join(out, EMBEDDINGS_NPY)
+    serve = serve_dir(out)
+    emb_path = os.path.join(serve, VECTORS_NPY)
+    if not os.path.exists(emb_path):
+        emb_path = os.path.join(out, EMBEDDINGS_NPY)
     # Memory-mapping locks the file on Windows, so only do it when it saves real memory.
     big = os.path.getsize(emb_path) > _MMAP_MIN_BYTES
     embeddings = np.load(emb_path, mmap_mode="r" if big else None)
@@ -209,8 +262,15 @@ def load_bundle(cfg: Config, directory: Optional[str] = None) -> Bundle:
     growth = load_json(os.path.join(out, GROWTH_JSON))
     sparse_leads = load_json(os.path.join(out, SPARSE_JSON))
     meta = load_json(os.path.join(out, META_JSON))
-    edges = _load_optional(os.path.join(out, EDGES_JSON), [])
-    neighbors = _load_optional(os.path.join(out, NEIGHBORS_JSON), {})
+    links = PaperLinks.load(out, len(df))
+    edges: List = []
+    neighbors: Any = {}
+    if links is None:
+        edges = _load_optional(os.path.join(out, EDGES_JSON), [])
+        neighbors = _load_optional(os.path.join(out, NEIGHBORS_JSON), {})
+        links = PaperLinks.from_legacy(df, edges, neighbors)
+    else:
+        neighbors = NeighborView(links.similar)
 
     embedder, err = None, None
     try:
@@ -224,11 +284,13 @@ def load_bundle(cfg: Config, directory: Optional[str] = None) -> Bundle:
     else:
         log.info("Serving %s with embedding model %s.", out, embedder.fingerprint)
 
-    bm25 = BM25Index.load(out)
+    bm25 = BM25Index.load_mmap(serve) or BM25Index.load(out)
     if bm25 is None and len(df) <= 50000:
         bm25 = BM25Index.build(paper_text(df))
-    index = NeighborIndex.load(out, embeddings, cfg)
-    phrase = PhraseIndex.load(out, len(df)) or PhraseIndex.from_frame(df)
+    # Every query scans all vectors exactly up to this size, so the approximate index would only use memory.
+    index = (NeighborIndex("exact", embeddings, cfg) if len(df) <= FULL_SCAN_MAX
+             else NeighborIndex.load(out, embeddings, cfg))
+    phrase = DiskPhraseIndex.load(serve, len(df)) or PhraseIndex.load(out, len(df)) or PhraseIndex.from_frame(df)
     acronyms = acronym_io.load(out) or acronym_io.mine(df["abstract"].astype(str))
     problems = _parquet_optional(os.path.join(out, PROBLEMS_PARQUET))
     problem_emb = _npy_optional(os.path.join(out, PROBLEM_EMB_NPY))
@@ -244,7 +306,7 @@ def load_bundle(cfg: Config, directory: Optional[str] = None) -> Bundle:
                   problem_embeddings=problem_emb,
                   foundations=_parquet_optional(os.path.join(out, FOUNDATIONS_PARQUET)),
                   reading_paths=_load_optional(os.path.join(out, READING_PATHS_JSON), {}),
-                  gaps=_load_optional(os.path.join(out, GAPS_JSON), {}))
+                  gaps=_load_optional(os.path.join(out, GAPS_JSON), {}), links=links)
 
 
 def bundle_exists(cfg: Config) -> bool:

@@ -8,8 +8,8 @@ acronym), and :func:`expand` turns a query into the phrases to search for, so
 directions.
 
 Two forms of every phrase are kept: ``phrases`` (normalised with plural
-folding, for local matching) and ``api_phrases`` (lowercased as written, for
-exact-phrase queries to arXiv/OpenAlex, which do their own stemming).
+folding, for phrase matching) and ``api_phrases`` (lowercased as written, for
+the keyword index, which keeps plurals apart).
 """
 from __future__ import annotations
 
@@ -105,7 +105,7 @@ def load(directory: str) -> AcronymMap:
 class Expansion:
     query: str                                          # normalised query
     phrases: List[str] = field(default_factory=list)    # normalised: query, then expansions
-    api_phrases: List[str] = field(default_factory=list)  # as written, for remote sources
+    api_phrases: List[str] = field(default_factory=list)  # as written, for the keyword index
     added: List[str] = field(default_factory=list)      # expansions, for display
 
     @property
@@ -133,26 +133,44 @@ def _swap(text: str, old: str, new: str) -> Optional[str]:
     return padded.replace(f" {old} ", f" {new} ").strip()
 
 
-def expand(query: str, acronyms: Optional[Mapping[str, Mapping[str, int]]] = None,
-           synonyms: Optional[Mapping[str, Sequence[str]]] = None) -> Expansion:
-    q, q_simple = normalize(query), simple(query)
-    exp = Expansion(q, [q] if q else [], [q_simple] if q_simple else [])
-    if not q:
-        return exp
-    # (term, alternative, also replace alternative -> term?)
-    pairs: List[tuple] = []
-    for a, forms in (acronyms or {}).items():
-        for long, count in _top_forms(forms):
-            # Short or rarely defined acronyms ("TD", "ML") are too ambiguous to
-            # search for on their own; they are only expanded, never added.
-            pairs.append((a, long, len(_letters(a)) >= _MIN_ADDED_ACRONYM and count >= _MIN_ADDED_COUNT))
-    for term, alts in (synonyms or {}).items():
-        pairs.extend((simple(term), simple(alt), True) for alt in alts or [])
+class Expander:
+    """Expands queries with a fixed acronym map and synonym list. Every pair is indexed by its left-hand
+    phrase, so a query only looks up its own word sequences however many acronyms the collection has."""
 
-    for a, b, both_ways in pairs:
+    def __init__(self, acronyms: Optional[Mapping[str, Mapping[str, int]]] = None,
+                 synonyms: Optional[Mapping[str, Sequence[str]]] = None):
+        self._pairs: Dict[str, List[tuple]] = defaultdict(list)     # normalised old -> [(order, old, new)]
+        self._longest = 1
+        self._n = 0
+        for a, forms in (acronyms or {}).items():
+            for long, count in _top_forms(forms):
+                # Short or rarely defined acronyms ("TD", "ML") are too ambiguous to
+                # search for on their own; they are only expanded, never added.
+                both = len(_letters(a)) >= _MIN_ADDED_ACRONYM and count >= _MIN_ADDED_COUNT
+                self._add(a, long, both)
+        for term, alts in (synonyms or {}).items():
+            for alt in alts or []:
+                self._add(simple(term), simple(alt), True)
+
+    def _add(self, a: str, b: str, both_ways: bool) -> None:
         if not a or not b:
-            continue
+            return
         for old, new in ((a, b), (b, a)) if both_ways else ((a, b),):
+            key = normalize(old)
+            if key:
+                self._pairs[key].append((self._n, old, new))
+                self._longest = max(self._longest, key.count(" ") + 1)
+                self._n += 1
+
+    def __call__(self, query: str) -> Expansion:
+        q, q_simple = normalize(query), simple(query)
+        exp = Expansion(q, [q] if q else [], [q_simple] if q_simple else [])
+        if not q:
+            return exp
+        words = q.split()
+        keys = {" ".join(words[i:i + n]) for n in range(1, min(self._longest, len(words)) + 1)
+                for i in range(len(words) - n + 1)}
+        for _, old, new in sorted(p for k in keys for p in self._pairs.get(k, ())):
             norm_variant = _swap(q, normalize(old), normalize(new))
             if not norm_variant or norm_variant in exp.phrases:
                 continue
@@ -165,4 +183,9 @@ def expand(query: str, acronyms: Optional[Mapping[str, Mapping[str, int]]] = Non
             if simple_variant and simple_variant not in exp.api_phrases:
                 exp.api_phrases.append(simple_variant)
             exp.added.append(simple_variant or norm_variant)
-    return exp
+        return exp
+
+
+def expand(query: str, acronyms: Optional[Mapping[str, Mapping[str, int]]] = None,
+           synonyms: Optional[Mapping[str, Sequence[str]]] = None) -> Expansion:
+    return Expander(acronyms, synonyms)(query)

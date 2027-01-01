@@ -20,7 +20,7 @@ paths:
   reports_dir: reports
   stages_dir: data/stages        # cached per-stage outputs
   releases_dir: data/releases    # published, versioned bundles
-  live_dir: data/live            # papers found by live search, with their embeddings
+  live_dir: data/live            # status of collection updates started from the command line
 
 # ---------------------------------------------------------------------------
 # FR-01  Research dataset ingestion
@@ -29,8 +29,8 @@ data:
   # source: "arxiv_api" (search API, harvested in monthly slices), "kaggle"
   # (bulk snapshot backfill), "oai_pmh" (date-ranged official bulk harvest) or
   # "synthetic" (offline, deterministic demo corpus).
-  # The main collection only feeds Areas/Trends/Leads; search also queries
-  # arXiv, OpenAlex and Semantic Scholar live (see search.live).
+  # Only building a collection uses these; the app finds papers in the local
+  # release and never contacts a paper website.
   source: arxiv_api
   # profile sets the corpus size: dev (~5k), standard (~50k), full (no cap),
   # or custom (uses max_papers below).
@@ -121,7 +121,9 @@ embedding:
   # bge models expect this instruction in front of queries (not documents).
   query_prefix: "Represent this sentence for searching relevant passages: "
   max_seq_length: 256            # title + abstract rarely need more; keeps CPU embedding fast
-  device: auto                   # auto | cpu | cuda
+  device: auto                   # auto | cpu | cuda (embedding papers in the pipeline)
+  query_device: cpu              # the app only embeds one query at a time; leave the GPU alone
+  bundle_model: true             # ship the model inside the release so the app never downloads it
   dtype: float32                 # float16 halves the on-disk size
   incremental: true              # reuse cached vectors for unchanged papers
   tfidf_dims: 256
@@ -217,16 +219,6 @@ search:
   proximity_window: 8            # "all words nearby" match: every query word within this many words
   synonyms:                      # extra two-way expansions; acronyms are also mined from abstracts
     technical debt: ["tech debt"]
-  # Live lookup on every search. Papers found are stored under paths.live_dir.
-  live: true
-  live_sources: [arxiv, openalex, semantic_scholar]
-  live_per_source: 200           # papers requested per source per page ("Load more" fetches the next page)
-  live_deadline_s: 10            # stop waiting for sources after this long
-  s2_budget_s: 6                 # drop Semantic Scholar if it has not answered by then
-  live_cache_hours: 24
-  live_embed_max: 300            # new papers embedded per search; the rest are embedded on later searches
-  live_embed_budget_s: 4         # ...and at most this long spent embedding per search
-  cooldown_s: 60                 # skip a source for this long after it returns 429
 
 # ---------------------------------------------------------------------------
 # FR-08  Sparse-neighborhood exploration
@@ -415,8 +407,6 @@ workspace:
   enabled: true
   max_papers: 500                   # collection papers retrieved per topic
   min_papers: 25                    # warn below this ("try a broader phrase")
-  live: true                        # add one page of arXiv/OpenAlex/Semantic Scholar results
-  embed_missing_live: 50            # embed at most this many unembedded live papers per topic
   subtopic_k_range: [4, 12]         # k chosen by cosine silhouette
   min_subtopic_size: 8              # smaller groups merge into their nearest neighbour
   micro_min_size: 40                # only sub-topics this large get micro-topics
@@ -460,11 +450,10 @@ gaps:
   max_cards_per_scope: 12           # cards kept per area
   judge_with_llm: true              # plausibility judge for combinations, conflict judge for unsettled
   synthesize_with_llm: true         # plain-language cards (template wording without an LLM)
-  novelty_check: true               # check recent papers (collection; + live sources online)
+  novelty_check: true               # check recent papers in the collection
   novelty_recent_months: 18         # novelty: only papers this recent can "already address" a gap
   novelty_collection_top: 10        # novelty: nearest recent collection papers considered
   novelty_top_judge: 4              # novelty: candidates judged by the LLM (one packed request)
-  novelty_live_queries: 3           # novelty: live searches per card (online)
   novelty_ttl_days: 30              # novelty: offer "Check novelty now" after this long
   weights: {evidence: 0.30, novelty: 0.25, feasibility: 0.20, specificity: 0.15, recency: 0.10}
   online_max_new_cards: 8           # new cards per topic (each costs ~1 synthesis request)

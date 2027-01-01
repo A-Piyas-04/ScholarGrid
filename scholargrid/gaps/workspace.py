@@ -74,7 +74,7 @@ def area_cards_for(ws: Any, bundle: Any, cfg: Config) -> List[Dict]:
     return sorted(keep, key=lambda c: -c["relevance"])[:8]
 
 
-def gaps_for_workspace(ws: Any, bundle: Any, searcher: Any, cfg: Config, llm: Any, progress: Progress = None,
+def gaps_for_workspace(ws: Any, bundle: Any, cfg: Config, llm: Any, progress: Progress = None,
                        use_cache: bool = True) -> Dict:
     if use_cache:
         cached = load_cached_gaps(ws.key, cfg)
@@ -116,9 +116,7 @@ def gaps_for_workspace(ws: Any, bundle: Any, searcher: Any, cfg: Config, llm: An
     budget = int(g["online_max_new_cards"])
     uniq = uniq[: budget * 2]
     say("Writing and checking the cards (this uses the AI)…", 0.5)
-    cards, already, stats = finalize(uniq, bundle.embedder, llm, cfg, offline=False, searcher=searcher,
-                                     live=bool(cfg["search"]["live"]) and searcher is not None,
-                                     max_cards=budget)
+    cards, already, stats = finalize(uniq, bundle.embedder, llm, cfg, offline=False, max_cards=budget)
     say("Adding cards from the wider area…", 0.9)
     data = {"created_at": time.time(), "ws_key": ws.key, "query": ws.query,
             "cards": [c.model_dump(mode="json") for c in cards],
@@ -131,8 +129,8 @@ def gaps_for_workspace(ws: Any, bundle: Any, searcher: Any, cfg: Config, llm: An
     return data
 
 
-def recheck_novelty(card: Dict, ws: Any, bundle: Any, searcher: Any, cfg: Config, llm: Any) -> Dict:
-    """'Check novelty now': a live novelty check for one card, rescored; updates the workspace cache."""
+def recheck_novelty(card: Dict, ws: Any, bundle: Any, cfg: Config, llm: Any) -> Dict:
+    """'Check novelty now': repeat the check for one card with the current collection and AI, rescored; updates the workspace cache."""
     from .novelty import novelty_check
     from .scoring import confidence, score
 
@@ -140,7 +138,7 @@ def recheck_novelty(card: Dict, ws: Any, bundle: Any, searcher: Any, cfg: Config
     idx = np.array(sorted({e for e in ws.bundle_indices()}), dtype=int)
     ctx = build_context(bundle, idx if len(idx) else np.arange(min(1, len(bundle.df))),
                         {"kind": "workspace", "id": ws.key, "label": ws.query}, cfg, None)
-    gc.novelty = novelty_check(gc, ctx, bundle.embedder, llm, cfg, searcher=searcher, live=searcher is not None)
+    gc.novelty = novelty_check(gc, ctx, bundle.embedder, llm, cfg)
     cand = GapCandidate(type=gc.type, scope=gc.scope, key_terms=gc.key_terms, seed_statement=gc.statement,
                         evidence=gc.evidence, stats=gc.stats, specificity=float(gc.stats.get("specificity", 0.5)))
     gc.scores = score(gc, cand, ctx, cfg)

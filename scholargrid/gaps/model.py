@@ -63,10 +63,12 @@ class NoveltyHit(BaseModel):
 
 class NoveltyCheck(BaseModel):
     status: NoveltyStatus = "not_checked"
-    scope: Literal["none", "collection", "collection+live"] = "none"
+    scope: Literal["none", "collection", "collection+live"] = "none"   # "+live" only on older saved cards
     checked_at: Optional[float] = None
     queries: List[str] = Field(default_factory=list)
     n_candidates: int = 0
+    n_checked: int = 0                 # recent papers compared with the statement
+    checked_until: str = ""            # date of the newest one
     hits: List[NoveltyHit] = Field(default_factory=list)
     method: Literal["llm", "heuristic", "none"] = "none"
 

@@ -30,7 +30,7 @@ def start_gaps(key: str, request: Request, refresh: bool = False, st: AppState =
         return {"ready": True, "key": key}
 
     def run(progress):
-        data = gaps_for_workspace(ws, st.bundle, st.searcher, st.cfg, st.llm(), progress=progress,
+        data = gaps_for_workspace(ws, st.bundle, st.cfg, st.llm(), progress=progress,
                                   use_cache=not refresh)
         return {"key": key, "n_cards": len(data.get("cards") or []),
                 "quota_stopped": bool((data.get("stats") or {}).get("quota_stopped"))}
@@ -55,6 +55,6 @@ def recheck(body: RecheckIn, st: AppState = Depends(state)) -> Dict:
 
     def run(progress):
         progress("Searching recent papers that might already solve this…", 0.2)
-        return recheck_novelty(body.card, ws, st.bundle, st.searcher, st.cfg, st.llm())
+        return recheck_novelty(body.card, ws, st.bundle, st.cfg, st.llm())
 
     return st.jobs.submit("novelty", run, dedupe_key=f"novelty:{body.ws_key}:{body.card.get('id')}").public()

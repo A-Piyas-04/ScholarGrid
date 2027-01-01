@@ -15,7 +15,6 @@ _DATE_FLOOR = dt.date(1950, 1, 1)
 _EXACT_STEP = 25               # exact matches revealed per "Load more"
 _RELATED_STEP = 15             # related papers revealed per "Load more"
 _CACHE_SIZE = 30
-_SOURCE_NAMES = {"arxiv": "arXiv", "openalex": "OpenAlex", "semantic_scholar": "Semantic Scholar"}
 _SORTS = {"Relevance": "relevance", "Newest": "newest", "Most cited": "most_cited",
           "Citation velocity": "citation_velocity"}
 
@@ -82,9 +81,7 @@ def _landing(bundle) -> None:
         if st.button("Open the research map", use_container_width=True):
             ui.goto("explore")
     snap = bundle.meta.get("snapshot", {})
-    live = ui.get_config()["search"]["live"]
     st.caption(f"Searching {len(bundle.df):,} collected papers across {len(bundle.clusters_meta)} areas"
-               + (", plus arXiv, OpenAlex and Semantic Scholar live" if live else "")
                + f". Latest collected paper: {ui.fmt_date(snap.get('latest_included_date'))}.")
 
 
@@ -150,33 +147,6 @@ def _remember(ckey, res: dict) -> None:
         cache.pop(next(iter(cache)))
 
 
-def _status_notes(res: dict) -> list[str]:
-    notes = []
-    busy, slow, down = [], [], []
-    for name, status in (res.get("source_status") or {}).items():
-        label = _SOURCE_NAMES.get(name, name)
-        if status in ("rate_limited", "cooldown"):
-            busy.append(label)
-        elif status == "slow":
-            slow.append(label)
-        elif status == "error":
-            down.append(label)
-    if busy:
-        notes.append(f"{' and '.join(busy)} is limiting requests right now, so these results come from "
-                     "the other sources.")
-    if slow:
-        notes.append(f"{' and '.join(slow)} took too long and was skipped this time.")
-    if down:
-        notes.append(f"{' and '.join(down)} could not be reached.")
-    return notes
-
-
-def _totals_line(res: dict) -> str:
-    totals = res.get("source_totals") or {}
-    parts = [f"{_SOURCE_NAMES.get(k, k)} {int(v):,}" for k, v in totals.items() if v is not None]
-    return " · ".join(parts)
-
-
 def _section(title: str, meta: str = "") -> None:
     extra = f"<span>{html.escape(meta)}</span>" if meta else ""
     st.markdown(f"<div class='sg-section'>{html.escape(title)}{extra}</div>", unsafe_allow_html=True)
@@ -190,28 +160,10 @@ def _card(r: dict, clusters: dict, i: int) -> None:
         venue=r.get("venue") or None, date=r.get("date") or None,
         area=ui.area_name(clusters, cid) if cid is not None else None,
         snippet=ui.abstract_snippet(r.get("abstract")), terms=r.get("matched_terms", []),
-        sources=[s for s in r.get("sources", []) if s != "collection"], new=bool(r.get("is_new")),
         delay=i)
 
 
-def _preview(slot, res: dict, clusters: dict) -> None:
-    """Collection results while the online sources are being checked (no buttons)."""
-    exact = [r for r in res["results"] if r["match"] == "exact"][:_EXACT_STEP]
-    related = [r for r in res["results"] if r["match"] == "related"][:_RELATED_STEP]
-    with slot.container():
-        if exact:
-            _section("Exact matches", "from the saved collection")
-            for i, r in enumerate(exact):
-                _card(r, clusters, i)
-        if related:
-            _section("Related papers", "from the saved collection")
-            for i, r in enumerate(related):
-                _card(r, clusters, i)
-        st.markdown(ui.skeleton_cards(2), unsafe_allow_html=True)
-
-
-def _search(bundle, query: str, filters: tuple, sort: str, boost: float, pages: int,
-            slot, progress_slot) -> dict:
+def _search(bundle, query: str, filters: tuple, sort: str, boost: float, pages: int) -> dict:
     from scholargrid.search import SearchFilters
 
     searcher = ui.get_searcher(ui.bundle_version())
@@ -219,24 +171,7 @@ def _search(bundle, query: str, filters: tuple, sort: str, boost: float, pages: 
         return searcher.similar(query[len(_LIKE):].strip(), int(ui.get_config()["search"]["top_k"]))
     f = SearchFilters(*filters) if filters else None
     kwargs = dict(filters=f, sort=sort, citation_weight=boost)
-    quick = None
-    if pages == 1 and searcher.live_enabled:
-        quick = searcher.run(query, live=False, **kwargs)
-        _preview(slot, quick, bundle.clusters_meta)
-
-    def progress(msg: str) -> None:
-        progress_slot.markdown(f"<div class='sg-note'>{html.escape(msg)}</div>", unsafe_allow_html=True)
-
-    try:
-        return searcher.run(query, pages=pages, progress=progress, **kwargs)
-    except Exception as exc:  # online lookup must never break the page
-        from scholargrid.monitoring import capture_exception
-
-        capture_exception(exc)
-        res = quick or searcher.run(query, live=False, **kwargs)
-        return {**res, "source_status": {"online": "error"}}
-    finally:
-        progress_slot.empty()
+    return searcher.run(query, pages=pages, **kwargs)
 
 
 def _results(bundle, query: str) -> None:
@@ -256,12 +191,11 @@ def _results(bundle, query: str) -> None:
 
     with ui.panel("results"):
         head = st.empty()
-        progress_slot = st.empty()
         slot = st.empty()
         res = _cached(key + (pages,))
         if res is None:
             slot.markdown(ui.skeleton_cards(4), unsafe_allow_html=True)
-            res = _search(bundle, query, filters, sort, boost, pages, slot, progress_slot)
+            res = _search(bundle, query, filters, sort, boost, pages)
             _remember(key + (pages,), res)
 
         clusters = bundle.clusters_meta
@@ -270,15 +204,13 @@ def _results(bundle, query: str) -> None:
         related = [r for r in res["results"] if r["match"] == "related"]
         exact_shown, related_shown = exact[:ex_show], related[:rel_show]
         shown = exact_shown + related_shown
-        about = int(res.get("about_total") or 0)
 
         with head.container():
             h, a = st.columns([4, 1.2], vertical_alignment="center")
-            title = (f"Showing {len(shown):,} of about {about:,} papers" if about > len(shown)
-                     else f"{len(shown):,} papers")
-            sub = _totals_line(res)
+            title = f"{len(shown):,} papers"
+            sub = f"{len(bundle.df):,} papers searched"
             if res.get("mode") == "lexical":
-                sub = (sub + " · " if sub else "") + "keyword search"
+                sub += " · keyword search"
             h.markdown(
                 f"<div class='sg-ph' style='border:0;margin:0;padding:0'>"
                 f"<span class='sg-ph-t'>{html.escape(title)}</span>"
@@ -297,17 +229,11 @@ def _results(bundle, query: str) -> None:
         if not res["results"]:
             slot.empty()
             ui.note("<b>No papers matched.</b> Try fewer filters or different words.")
-            for n in _status_notes(res):
-                ui.note(html.escape(n))
             return
 
         notes = []
         if res.get("expansion"):
             notes.append("Also searched: " + ", ".join(f"“{t}”" for t in res["expansion"]) + ".")
-        notes += _status_notes(res)
-        if any(r.get("is_new") for r in shown):
-            notes.append(f"Papers marked “{ui.NEW_CHIP}” were found online, not in the analyzed collection. "
-                         "They are not part of the areas, map or trends until the next data build.")
         if not similar and not exact:
             notes.insert(0, f"No paper contains the exact phrase “{query}”. "
                             "Showing papers with a similar meaning instead.")
@@ -326,7 +252,7 @@ def _results(bundle, query: str) -> None:
                 if not rows:
                     continue
                 if section == "Exact matches":
-                    meta = f"{len(rows):,} of about {max(int(res.get('n_exact_total') or 0), about):,} " \
+                    meta = f"{len(rows):,} of about {int(res.get('n_exact_total') or 0):,} " \
                            "containing your phrase"
                 else:
                     meta = "similar in meaning"

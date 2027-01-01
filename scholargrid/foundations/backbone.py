@@ -8,7 +8,7 @@ legitimate foundations for some areas.
 from __future__ import annotations
 
 from collections import Counter
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 import pandas as pd
@@ -75,3 +75,22 @@ def subset_backbone(ref_lists: List[List[str]], idx: np.ndarray, min_citing: int
     for r in sub:
         cnt.update(set(r))
     return _score(cnt, len(sub), glob, n_all, min_citing, min_share, top, eps)
+
+
+def links_backbone(links: Any, idx: np.ndarray, min_citing: int, min_share: float, top: int, eps: float
+                   ) -> pd.DataFrame:
+    """The same scores from a release's link arrays. ``openalex_id`` holds the work's id in that release."""
+    degree = links.refs.degree()
+    idx = np.asarray(idx, dtype=np.int64)
+    n, n_all = int((degree[idx] > 0).sum()), int((degree > 0).sum())
+    if not n:
+        return pd.DataFrame(columns=BACKBONE_COLUMNS)
+    _, work, _ = links.refs.take(idx)
+    freq = np.bincount(work, minlength=len(links.works))
+    share = freq / n
+    keep = np.flatnonzero((freq >= min_citing) & (share >= min_share))
+    lift = (share[keep] + eps) / (links.works["n_citing"].to_numpy()[keep] / n_all + eps)
+    out = pd.DataFrame({"openalex_id": links.works["work_id"].to_numpy()[keep], "freq": freq[keep], "n_citing_base": n,
+                        "share": share[keep].round(4), "lift": lift.round(3),
+                        "score": (freq[keep] * np.log1p(lift)).round(4), "work": keep})
+    return out.sort_values("score", ascending=False, kind="stable").head(top).reset_index(drop=True)

@@ -78,12 +78,9 @@ def status(st: AppState = Depends(state)) -> StatusOut:
     ready = st.bundle is not None
     if ready:
         st.maybe_reload()
-    scfg = st.cfg["search"]
     return StatusOut(
         ready=ready, loading=st.loading, error=st.load_error,
         release=release_info(st) if ready else None,
-        live_search=bool(scfg["live"]) and bool(scfg["live_sources"]),
-        live_sources=list(scfg["live_sources"]) if scfg["live"] else [],
         llm=LLMStatus(**llm_status(st)),
         persistence=st.get_repo() is not None, persistence_error=st.repo_error,
         uptime_s=round(time.time() - st.started_at, 1), version=__version__)
@@ -111,7 +108,7 @@ def methodology(st: AppState = Depends(state)) -> MethodologyOut:
         "with_references": counts.get("with_references"), "noise": counts.get("noise"),
         "edges": counts.get("edges"), "extracted_papers": int(len(b.profiles)),
         "stated_problems": int(len(b.problems)), "findings": int(len(b.findings)),
-        "facet_rows": int(len(b.facets)), "live_store_papers": int(len(st.searcher.store)) if st.searcher else 0,
+        "facet_rows": int(len(b.facets)), "links": b.links.counts(),
         "enrichment": manifest.get("enrichment") or meta.get("enrichment") or {},
         "cluster_stability": meta.get("cluster_stability"), "ann_recall_at_25": meta.get("ann_recall_at_25"),
     }

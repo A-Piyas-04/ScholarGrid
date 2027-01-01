@@ -31,7 +31,7 @@ def _gap_round(cfg: Config, name: str, topics: List[str], n: int) -> None:
     if topics:
         for t in topics:
             ws = build_workspace(t, b, None, cfg, bundle_version=version, llm=llm)
-            data = gaps_for_workspace(ws, b, None, cfg, llm)
+            data = gaps_for_workspace(ws, b, cfg, llm)
             for c in data.get("cards", []) + data.get("area_cards", []):
                 cards.append({**c, "_topic": t})
             print(f"{t}: {len(data.get('cards', []))} cards (+{len(data.get('area_cards', []))} from areas)")

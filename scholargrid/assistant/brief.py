@@ -7,7 +7,6 @@ free quota is used up) the same pipeline produces an extractive brief, and says 
 
 Tools (all read-only):
   * ``search_collection`` - hybrid search over the analysed release
-  * ``search_live``       - arXiv / OpenAlex / Semantic Scholar (when live search is enabled)
   * ``paper_details``     - abstract, stated open problems (verified quotes) and extracted summary
 """
 from __future__ import annotations
@@ -34,8 +33,6 @@ Progress = Optional[Callable[[str, float], None]]
 
 MAX_TOOL_CALLS = 14
 PER_QUERY = 8
-LIVE_QUERIES = 2
-LIVE_PER_QUERY = 4
 ABSTRACT_CHARS = 1100
 _CITE = re.compile(r"\[(P\d+)\]")
 _GROUP = re.compile(r"\[((?:P\d+\s*[,;]\s*)+P\d+)\]")
@@ -85,9 +82,9 @@ def _task(cfg: Config) -> str:
     return "brief" if "brief" in cfg["llm"]["tasks"] else "plan"
 
 
-def brief_key(question: str, use_live: bool, bundle_version: str, cfg: Config, max_papers: int) -> str:
+def brief_key(question: str, bundle_version: str, cfg: Config, max_papers: int) -> str:
     q = " ".join(question.lower().split())
-    return hashlib.sha1(f"{bundle_version}|{q}|{use_live}|{max_papers}|{cfg['llm']['provider']}".encode()).hexdigest()[:20]
+    return hashlib.sha1(f"{bundle_version}|{q}|{max_papers}|{cfg['llm']['provider']}".encode()).hexdigest()[:20]
 
 
 def _cache_path(cfg: Config, key: str) -> str:
@@ -130,18 +127,8 @@ def _plan(question: str, llm: Any, cfg: Config, trace: _Trace) -> List[str]:
     return list(dict.fromkeys(q for q in queries if q))[:5]
 
 
-def _collection_hits(q: str, bundle: Any, cfg: Config) -> List[Dict]:
-    from ..search import search
-
-    res = search(q, bundle.embedder, bundle.embeddings, bundle.df, bundle.labels, bundle.clusters_meta,
-                 top_k=PER_QUERY, bm25=bundle.bm25, index=bundle.index, cfg=cfg, phrase_index=bundle.phrase,
-                 acronyms=bundle.acronyms)
-    return res["results"]
-
-
-def _live_hits(q: str, searcher: Any) -> List[Dict]:
-    res = searcher.run(q, pages=1, live=True)
-    return [r for r in res["results"] if r.get("bundle_index") is None][:LIVE_PER_QUERY]
+def _collection_hits(q: str, searcher: Any) -> List[Dict]:
+    return searcher.run(q, top_k=PER_QUERY)["results"]
 
 
 def _details(paper: Dict, bundle: Any, searcher: Any) -> Dict:
@@ -279,13 +266,13 @@ def to_markdown(brief: Dict) -> str:
     return "\n".join(lines).strip() + "\n"
 
 
-def build_brief(question: str, bundle: Any, searcher: Any, cfg: Config, llm: Any, *, use_live: bool = True,
+def build_brief(question: str, bundle: Any, searcher: Any, cfg: Config, llm: Any, *,
                 max_papers: int = 12, bundle_version: str = "", progress: Progress = None,
                 use_cache: bool = True) -> Dict:
     from ..llm import LLMError, QuotaExhausted
 
     question = " ".join(str(question).split())[:500]
-    key = brief_key(question, use_live, bundle_version, cfg, max_papers)
+    key = brief_key(question, bundle_version, cfg, max_papers)
     if use_cache:
         cached = load_cached_brief(cfg, key)
         if cached is not None:
@@ -295,6 +282,10 @@ def build_brief(question: str, bundle: Any, searcher: Any, cfg: Config, llm: Any
         if progress:
             progress(msg, frac)
 
+    if searcher is None:
+        from ..searcher import CollectionSearcher
+
+        searcher = CollectionSearcher(cfg, bundle)
     trace = _Trace()
     say("Planning the searches…", 0.05)
     queries = _plan(question, llm, cfg, trace)
@@ -303,17 +294,9 @@ def build_brief(question: str, bundle: Any, searcher: Any, cfg: Config, llm: Any
     lists: List[List[Dict]] = []
     per_query: Dict[str, List[str]] = {}
     for q in queries:
-        hits = trace.run("search_collection", {"query": q}, partial(_collection_hits, q, bundle, cfg), _n) or []
+        hits = trace.run("search_collection", {"query": q}, partial(_collection_hits, q, searcher), _n) or []
         lists.append(hits)
         per_query[q] = [str(h["paper_id"]) for h in hits]
-    live_on = bool(use_live and searcher is not None and getattr(searcher, "live_enabled", False))
-    if live_on:
-        say("Checking arXiv, OpenAlex and Semantic Scholar for newer papers…", 0.4)
-        for q in queries[:LIVE_QUERIES]:
-            hits = trace.run("search_live", {"query": q}, partial(_live_hits, q, searcher), _n) or []
-            lists.append(hits)
-            per_query.setdefault(q, []).extend(str(h["paper_id"]) for h in hits)
-
     say("Reading the most relevant papers…", 0.55)
     picked = _fuse(lists, int(max_papers))
     evidence: List[Dict] = []
@@ -324,8 +307,8 @@ def build_brief(question: str, bundle: Any, searcher: Any, cfg: Config, llm: Any
         evidence.append({
             "eid": f"P{n}", "paper_id": str(r["paper_id"]), "title": str(r.get("title") or ""),
             "year": int(date[:4]) if date[:4].isdigit() else None, "date": date[:10],
-            "url": str(r.get("url") or r.get("arxiv_url") or ""), "in_collection": r.get("bundle_index") is not None,
-            "is_new": bool(r.get("is_new")), "cited_by_count": int(r.get("cited_by_count") or 0),
+            "url": str(r.get("url") or ""), "in_collection": True,
+            "cited_by_count": int(r.get("cited_by_count") or 0),
             "abstract": d["abstract"], "summary": d["summary"], "problems": d["problems"],
             "snippet": _first_sentence(d["abstract"], 320)})
 
@@ -349,15 +332,12 @@ def build_brief(question: str, bundle: Any, searcher: Any, cfg: Config, llm: Any
         body = _extractive(question, queries, per_query, evidence)
 
     say("Checking the citations…", 0.92)
-    n_coll = sum(1 for e in evidence if e["in_collection"])
-    n_live = len(evidence) - n_coll
     cited = {c for s in body["sections"] for p in s["points"] for c in p["cites"]}
     cited |= {c for p in body["open_questions"] for c in p["cites"]} | set(_CITE.findall(body["answer"]))
     years = [e["year"] for e in evidence if e["year"]]
     unc = []
     if evidence:
-        unc.append(f"Based on {len(evidence)} papers ({n_coll} from the analysed collection"
-                   + (f", {n_live} found online" if n_live else "") + ")"
+        unc.append(f"Based on {len(evidence)} papers from the collection of {len(bundle.df):,}"
                    + (f", published {min(years)}–{max(years)}." if years else "."))
     else:
         unc.append("No relevant papers were found, so there is nothing to summarise. Try rephrasing the question.")
@@ -380,8 +360,7 @@ def build_brief(question: str, bundle: Any, searcher: Any, cfg: Config, llm: Any
            "sections": body["sections"], "open_questions": body["open_questions"], "uncertainty": unc,
            "evidence": [{k: v for k, v in e.items() if k != "abstract"} for e in evidence],
            "trace": [asdict(c) for c in trace.calls], "mode": mode, "model": model, "created_at": time.time(),
-           "coverage": {"n_papers": len(evidence), "n_cited": len(cited), "n_collection": n_coll, "n_live": n_live,
-                        "live_used": live_on}}
+           "coverage": {"n_papers": len(evidence), "n_cited": len(cited)}}
     out["markdown"] = to_markdown(out)
     out = json.loads(json.dumps(out, default=lambda o: o.item() if isinstance(o, np.generic) else str(o)))
     if mode == "llm" or not (llm is not None and llm.available()):

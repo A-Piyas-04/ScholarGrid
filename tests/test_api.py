@@ -31,6 +31,21 @@ def client(tmp_path_factory):
         yield c
 
 
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """Every endpoint, topic building and novelty check included, must work without leaving this computer."""
+    import socket
+
+    real = socket.socket.connect
+
+    def connect(self, address):
+        host = address[0] if isinstance(address, tuple) else ""
+        assert host in ("127.0.0.1", "::1", "localhost", ""), f"the app tried to contact {host}"
+        return real(self, address)
+
+    monkeypatch.setattr(socket.socket, "connect", connect)
+
+
 def wait_job(client, job, timeout=120):
     t0 = time.time()
     while job["status"] in ("queued", "running"):

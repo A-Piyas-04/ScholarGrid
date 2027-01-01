@@ -23,10 +23,8 @@ _STEPS = [
     ("Connect", "Related papers are connected by text similarity, with shared-reference signals when available. Browse these connections one paper at a time."),
     ("Check", "Search quality, cluster quality and robustness are validated on every run."),
     ("Search", "Searches show papers containing your exact phrase (acronyms such as SATD are expanded) "
-               "first, then papers with a similar meaning. Besides the collection, each search asks "
-               "arXiv, OpenAlex and Semantic Scholar live. Papers found that way are marked "
-               "“New · found online”; they are not part of the analyzed areas, map or trends "
-               "until the next data build."),
+               "first, then papers with a similar meaning. Every search runs on the collection stored "
+               "with this app; nothing is looked up online."),
 ]
 
 
@@ -68,9 +66,8 @@ def render() -> None:
 - **Growth needs history.** Areas are only called growing when the evidence is strong enough;
   everything else shows counts only.
 - **Similar wording ≠ compatible science.**
-- **Areas, the map and Trends reflect the last data build**, not today. Search also checks the
-  live sources; papers found online are kept apart from the analyzed collection, and on hosted
-  versions they may be cleared when the app restarts.
+- **Areas, the map and Trends reflect the last data build**, not today. Papers
+  published after it are missing until the next build.
 """)
 
     with ui.panel("dataset"):
@@ -144,12 +141,11 @@ def _how_gaps(bundle) -> None:
         st.markdown(
             "**Quotes are verified.** Every quote on a card was found, character for character, in the paper's "
             "text (or it is not shown). Paraphrased results are labelled as paraphrases.\n\n"
-            "**Novelty is checked.** Each card is compared with recent papers in the collection and, for topic "
-            "cards, with live arXiv, OpenAlex and Semantic Scholar searches. The card says what was checked and "
-            "when. “Novel” means no match was found among what was checked, not that none exists.\n\n"
+            "**Novelty is checked.** Each card is compared with the papers in the collection. The card says how many "
+            "papers were checked and up to which date. “Novel” means no match was found among what was checked, not that none exists.\n\n"
             "**Scores** combine five parts, each explained on the card: evidence (how many papers support it), "
             "novelty, feasibility (data, code, compute), specificity, and recency of the evidence. Confidence is "
-            "high only with strong evidence and a live novelty check.")
+            "high only with strong evidence and an AI-judged novelty check.")
         st.markdown("**Why the old “Investigation leads” were replaced.** They found isolated papers in the "
                     "embedding space, which rarely correspond to research gaps. Open problems use what authors "
                     "state, structured facts from the papers, and novelty checks instead.")
@@ -161,7 +157,7 @@ def _cannot(bundle) -> None:
         ui.panel_header("What it cannot do")
         st.markdown(f"""
 - It **does not judge scientific value**. A card is a lead to check, not a verdict.
-- It covers **{html.escape(str(scope)) if scope != 'all' else 'the collected'} arXiv papers** plus live sources.
+- It covers **{html.escape(str(scope)) if scope != 'all' else 'the collected'} arXiv papers**.
   Work outside them (other venues, industry, different terminology) can be missed by the novelty check.
 - **AI-written text is grounded but can still be wrong.** Always read the evidence and the papers.
 - Areas are automatic groupings, citations lag for recent papers, and growth needs history.
@@ -208,8 +204,7 @@ def _grow_panel(bundle) -> None:
         st.write(f"Collect up to {target:,} arXiv papers month by month across the whole date window. "
                  "This runs in the background (roughly 30–60 minutes) while search keeps working; "
                  "the larger collection is picked up automatically when it is ready. "
-                 "Search already checks arXiv, OpenAlex and Semantic Scholar live, so this mainly "
-                 "improves Areas, Trends and the research map.")
+                 "Search, Areas, Trends and the research map all use the larger collection once it is ready.")
         if state == "running":
             st.progress(float(status.get("progress") or 0.0), text=status.get("message") or "Working…")
             st.caption(f"Started {ui.fmt_date(status.get('started_at'))}. Reload this page for an update.")

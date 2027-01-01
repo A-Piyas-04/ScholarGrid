@@ -17,9 +17,9 @@ router = APIRouter(tags=["papers"])
 @router.get("/papers/detail", response_model=PaperDetail)
 def detail(id: str = Query(..., min_length=1, max_length=300), st: AppState = Depends(state)) -> Dict:
     b = st.require()
-    d = ser.paper_detail(b, st.searcher, id)
+    d = ser.paper_detail(b, id)
     if d is None:
-        raise HTTPException(404, "This paper is not in the collection or the papers found online.")
+        raise HTTPException(404, "This paper is not in the collection.")
     return d
 
 
@@ -28,8 +28,7 @@ def similar(id: str = Query(..., min_length=1, max_length=300), k: int = Query(1
             st: AppState = Depends(state)) -> SimilarOut:
     b = st.require()
     res = st.searcher.similar(id, top_k=k)
-    title = res.get("query", "").removeprefix("papers like “").removesuffix("”")
-    return SimilarOut(paper_id=id, title=title, results=[PaperHit(**ser.hit(r, b.clusters_meta)) for r in res["results"]])
+    return SimilarOut(paper_id=id, title=res["title"], results=[PaperHit(**ser.hit(r, b.clusters_meta)) for r in res["results"]])
 
 
 @router.post("/papers/bibtex", response_model=TextOut)
@@ -37,7 +36,7 @@ def bibtex(body: BibtexIn, st: AppState = Depends(state)) -> TextOut:
     b = st.require()
     rows = list(body.records)
     for pid in body.paper_ids:
-        rec = ser.paper_record(b, st.searcher, pid)
+        rec = ser.paper_record(b, pid)
         if rec:
             rows.append(rec)
     return TextOut(filename="scholargrid.bib", media_type="application/x-bibtex", content=to_bibtex(rows))

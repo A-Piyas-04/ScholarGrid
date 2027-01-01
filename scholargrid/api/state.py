@@ -1,7 +1,6 @@
 """Process-wide state for the API: config, the served release, searcher, LLM client, project repo, jobs.
 
-The release loads once in a background thread at startup (about 40 s for 48k papers with the embedding
-model), so the server answers ``/api/status`` immediately and the frontend can show a loading screen.
+The release loads once in a background thread at startup (most of it is the embedding model), so the server answers ``/api/status`` immediately and the frontend can show a loading screen.
 Requests that need the bundle wait for it. A newly published release (``data/releases/CURRENT`` or a pin
 change) is picked up on the next request after ``RELEASE_CHECK_S`` seconds.
 """
@@ -28,7 +27,7 @@ class NotReady(RuntimeError):
 
 
 def apply_demo_overrides(cfg: Config) -> Config:
-    """Serving the synthetic demo bundle: run the whole journey offline (fake LLM, no live sources)."""
+    """Serving the synthetic demo bundle: run the whole journey offline with the fake LLM."""
     from ..release import resolve_bundle_dir
     from ..utils import load_json
 
@@ -42,8 +41,6 @@ def apply_demo_overrides(cfg: Config) -> Config:
         return cfg
     if cfg.raw["llm"]["provider"] == "none":
         cfg.raw["llm"]["provider"] = "fake"
-    cfg.raw["search"]["live"] = False
-    cfg.raw["workspace"]["live"] = False
     if cfg.raw["persistence"]["default_url"] == "sqlite:///data/app.db":
         cfg.raw["persistence"]["default_url"] = "sqlite:///data/demo_app.db"
     return cfg
@@ -87,7 +84,7 @@ class AppState:
         """Load (or reload) the served release. Safe to call from a background thread."""
         from ..artifacts import load_bundle
         from ..foundations import WorkLookup
-        from ..live_search import LiveSearcher
+        from ..searcher import CollectionSearcher
 
         with self._lock:
             self.loading = True
@@ -98,9 +95,9 @@ class AppState:
             if self.cfg["app"]["pre_warm"] and bundle.embedder is not None:
                 with contextlib.suppress(Exception):
                     bundle.embedder.encode_query("warm up")
-            searcher = LiveSearcher(self.cfg, bundle)
+            searcher = CollectionSearcher(self.cfg, bundle)
             synthetic = (bundle.meta.get("snapshot") or {}).get("source") == "synthetic"
-            lookup = WorkLookup(self.cfg, synthetic=synthetic)
+            lookup = WorkLookup(self.cfg, synthetic=synthetic, offline=True)
             with self._lock:
                 self.bundle, self.searcher, self.lookup = bundle, searcher, lookup
                 self.release_key, self.load_error = key, None

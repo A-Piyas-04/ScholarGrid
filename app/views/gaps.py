@@ -156,7 +156,7 @@ def render() -> None:
         else:
             try:
                 with heavy_slot(), st.spinner("Checking recent papers…"):
-                    new = recheck_novelty(recheck, ws, bundle, ui.get_searcher(ui.bundle_version()), cfg, ui.get_llm())
+                    new = recheck_novelty(recheck, ws, bundle, cfg, ui.get_llm())
                 st.session_state.pop("_gaps_data", None)
                 track("novelty_checked", gap_id=recheck["id"], status=(new.get("novelty") or {}).get("status"))
             except Busy as exc:
@@ -199,7 +199,7 @@ def render() -> None:
                             status.update(label=msg)
                             bar.progress(min(1.0, max(0.0, float(frac))))
 
-                        data = gaps_for_workspace(ws, bundle, ui.get_searcher(ui.bundle_version()), cfg,
+                        data = gaps_for_workspace(ws, bundle, cfg,
                                                   ui.get_llm(), progress=progress)
                         status.update(label="Done", state="complete", expanded=False)
                 except Busy as exc:

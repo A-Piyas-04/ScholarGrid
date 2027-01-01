@@ -23,12 +23,12 @@ def test_gaps_for_workspace_cached(built):
     cfg, bundle = built
     ws = build_workspace("language models", bundle, None, cfg, bundle_version="v", llm=FakeLLM(cfg))
     llm = FakeLLM(cfg)
-    data = gaps_for_workspace(ws, bundle, None, cfg, llm)
+    data = gaps_for_workspace(ws, bundle, cfg, llm)
     assert data["cards"] and all(c["why_it_might_not_be_a_gap"] for c in data["cards"])
     assert all(c["novelty"]["status"] != "not_checked" for c in data["cards"])
     assert len(data["cards"]) <= cfg["gaps"]["online_max_new_cards"]
     n_calls = len(llm.calls)
-    again = gaps_for_workspace(ws, bundle, None, cfg, llm)
+    again = gaps_for_workspace(ws, bundle, cfg, llm)
     assert len(llm.calls) == n_calls and again["cards"] == data["cards"]
 
 

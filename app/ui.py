@@ -515,8 +515,6 @@ def _apply_demo_overrides(cfg):
         return cfg
     if cfg.raw["llm"]["provider"] == "none":
         cfg.raw["llm"]["provider"] = "fake"
-    cfg.raw["search"]["live"] = False
-    cfg.raw["workspace"]["live"] = False
     if cfg.raw["persistence"]["default_url"] == "sqlite:///data/app.db":
         cfg.raw["persistence"]["default_url"] = "sqlite:///data/demo_app.db"
     return cfg
@@ -578,10 +576,10 @@ def bundle_version() -> str:
 
 @st.cache_resource(show_spinner=False, max_entries=1)
 def get_searcher(version: str):
-    """Collection + live-store searcher (one per bundle version, shared by sessions)."""
-    from scholargrid.live_search import LiveSearcher
+    """Collection searcher (one per bundle version, shared by sessions)."""
+    from scholargrid.searcher import CollectionSearcher
 
-    return LiveSearcher(get_config(), get_bundle())
+    return CollectionSearcher(get_config(), get_bundle())
 
 
 @st.cache_data(show_spinner=False, max_entries=512)
@@ -729,7 +727,8 @@ def get_work_lookup():
     from scholargrid.foundations import WorkLookup
 
     cfg = get_config()
-    return WorkLookup(cfg, synthetic=get_bundle().meta.get("snapshot", {}).get("source") == "synthetic")
+    return WorkLookup(cfg, synthetic=get_bundle().meta.get("snapshot", {}).get("source") == "synthetic",
+                      offline=True)
 
 
 # ---------------------------------------------------------------------------
@@ -1388,7 +1387,7 @@ def paper_url(paper_id: str, url: str | None = None) -> str:
 
 _SOURCE_NAMES = {"arxiv": "arXiv", "openalex": "OpenAlex", "semantic_scholar": "Semantic Scholar"}
 NEW_CHIP = "New · found online"
-_NEW_TIP = ("Found by a live lookup, not in the analyzed collection. Not part of the areas, "
+_NEW_TIP = ("Saved from an earlier online lookup, not in the analyzed collection. Not part of the areas, "
             "map or trends until the next data build.")
 OUTSIDE_CHIP = "Outside the collection · via OpenAlex"
 _OUTSIDE_TIP = ("Cited by many papers here but not itself in the collection (often older than its "
@@ -1464,7 +1463,6 @@ def reading_path_list(path: list[dict], key: str = "rp") -> None:
 GAP_FEEDBACK_REASONS = ["Already done", "Too vague", "Not feasible", "Wrong or irrelevant", "Other"]
 _SCORE_PARTS = [("evidence", "Evidence"), ("novelty", "Novelty"), ("feasibility", "Feasibility"),
                 ("specificity", "Specificity"), ("recency", "Recency")]
-_LIVE_SOURCES = "arXiv, OpenAlex, Semantic Scholar"
 
 
 def _ago(ts) -> str:
@@ -1477,11 +1475,17 @@ def _ago(ts) -> str:
 
 
 def novelty_line(nov: dict) -> tuple[str, bool]:
-    """(html, offer a live re-check)."""
+    """(html, offer a re-check)."""
     status = nov.get("status", "not_checked")
     scope = nov.get("scope", "none")
     when = _ago(nov.get("checked_at"))
-    where = f"collection + {_LIVE_SOURCES}" if scope == "collection+live" else "the collection only"
+    where = "the collection"
+    if nov.get("n_checked"):
+        where = f"{int(nov['n_checked']):,} papers"
+        if nov.get("checked_until"):
+            where += f" up to {nov['checked_until']}"
+    if scope == "collection+live":
+        where += " and online sources"
     related = [h for h in nov.get("hits", []) if h.get("verdict") in ("addresses", "partially")]
     links = ", ".join(f"<a href='{html.escape(h.get('url') or '')}' target='_blank' rel='noopener'>"
                       f"{html.escape(h.get('title', '')[:70])}</a>" for h in related[:3])
@@ -1495,7 +1499,7 @@ def novelty_line(nov: dict) -> tuple[str, bool]:
         text = f"Already explored by: {links} (checked {when}: {where})."
     if nov.get("method") == "heuristic":
         text += " Judged by similarity only (no AI check)."
-    return text, scope != "collection+live"
+    return text, nov.get("method") == "heuristic"
 
 
 def gap_card(card: dict, key_prefix: str, *, on_recheck=None, on_save=None, on_plan=None,

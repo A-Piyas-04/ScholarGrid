@@ -37,8 +37,7 @@ def settings(st: AppState = Depends(state)) -> Dict:
     tasks = [{"task": t, "route": list(spec["route"])} for t, spec in cfg["llm"]["tasks"].items()]
     return {"llm": llm_status(st), "quota": quota_rows, "tasks": tasks,
             "config_path": os.path.relpath(str(cfg.path), os.getcwd()) if getattr(cfg, "path", None) else "",
-            "release_pin": cfg["release"].get("pin"), "db": _redact_db(cfg.db_url),
-            "live_sources": list(cfg["search"]["live_sources"]) if cfg["search"]["live"] else []}
+            "release_pin": cfg["release"].get("pin"), "db": _redact_db(cfg.db_url)}
 
 
 @router.post("/settings/byok")

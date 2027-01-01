@@ -52,7 +52,14 @@ def payload(st: AppState) -> Tuple[Dict[str, Any], Dict[int, int]]:
     pos = {int(orig): p for p, orig in enumerate(keep)}
     sub = df.iloc[keep]
     papers = [_paper(r, p) for p, r in enumerate(sub.itertuples(index=False))]
-    if len(keep) == len(df):
+    if not b.edges:
+        near = b.links.among(keep, ("similar",))["similar"]
+        edges = near
+        neighbors: Any = {}
+        for a, bb, w in near:
+            neighbors.setdefault(str(int(a)), []).append([int(bb), w])
+            neighbors.setdefault(str(int(bb)), []).append([int(a), w])
+    elif len(keep) == len(df):
         edges, neighbors = b.edges, b.neighbors
     else:
         edges = [[pos[a], pos[bb], *rest] for a, bb, *rest in b.edges if a in pos and bb in pos]

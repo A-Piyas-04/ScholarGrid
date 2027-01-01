@@ -100,7 +100,7 @@ def delete(pid: str, st: AppState = Depends(state)) -> Dict[str, bool]:
 def add_paper(pid: str, body: AddPaperIn, request: Request, st: AppState = Depends(state)) -> Dict[str, bool]:
     repo = repo_or_503(st)
     b = st.require()
-    rec = ser.paper_record(b, st.searcher, body.paper_id, body.record)
+    rec = ser.paper_record(b, body.paper_id, body.record)
     if rec is None:
         raise HTTPException(404, "Paper not found")
     added = _call(repo.add_paper, pid, st.access(pid), rec, source=body.source)

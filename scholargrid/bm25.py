@@ -13,7 +13,8 @@ from __future__ import annotations
 
 import os
 import re
-from typing import Dict, List, Optional
+from collections import Counter
+from typing import Dict, List, Optional, Sequence
 
 import numpy as np
 import scipy.sparse as sp
@@ -22,6 +23,8 @@ from .utils import ensure_dir, load_json, save_json
 
 TOKEN_PATTERN = r"(?u)\b[\w][\w\-\.]*[\w]\b|\b\w\b"
 _TOKEN_RE = re.compile(TOKEN_PATTERN)
+_CHUNKED_BUILD_MIN = 100_000
+_MMAP_PARTS = ("indptr", "indices", "data", "doc_len")
 
 
 def tokenize(text: str) -> List[str]:
@@ -31,29 +34,72 @@ def tokenize(text: str) -> List[str]:
 
 
 class BM25Index:
-    def __init__(self, tf: sp.csc_matrix, vocab: Dict[str, int], k1: float = 1.5, b: float = 0.75):
-        self.tf = tf.tocsc()
-        self.vocab = vocab
-        self.k1, self.b = k1, b
-        n_docs = tf.shape[0]
-        unigram = np.ones(self.tf.shape[1], dtype=bool)
+    """``tf`` is kept as its three CSC arrays so they can be memory-mapped: a query then only
+    reads the columns of its own terms."""
+
+    def __init__(self, tf: sp.spmatrix, vocab: Dict[str, int], k1: float = 1.5, b: float = 0.75):
+        csc = tf.tocsc()
+        unigram = np.ones(csc.shape[1], dtype=bool)
         for term, j in vocab.items():
             if " " in term:
                 unigram[j] = False
-        self.doc_len = np.asarray(self.tf[:, unigram].sum(axis=1)).ravel().astype(np.float32)
-        self.avgdl = float(self.doc_len.mean()) if n_docs else 1.0
-        df = np.diff(self.tf.indptr)
+        doc_len = np.asarray(csc[:, unigram].sum(axis=1)).ravel().astype(np.float32)
+        self._set(csc.indptr, csc.indices, csc.data, doc_len, vocab, k1, b)
+
+    def _set(self, indptr: np.ndarray, indices: np.ndarray, data: np.ndarray, doc_len: np.ndarray,
+             vocab: Dict[str, int], k1: float, b: float) -> None:
+        self.indptr, self.indices, self.data, self.doc_len = indptr, indices, data, doc_len
+        self.vocab, self.k1, self.b = vocab, k1, b
+        self.n_docs = n_docs = len(doc_len)
+        self.avgdl = float(doc_len.mean()) if n_docs else 1.0
+        df = np.diff(indptr)
         self.idf = np.log(1.0 + (n_docs - df + 0.5) / (df + 0.5)).astype(np.float32)
 
+    @property
+    def tf(self) -> sp.csc_matrix:
+        return sp.csc_matrix((np.asarray(self.data, dtype=np.float32), np.asarray(self.indices),
+                              np.asarray(self.indptr)), shape=(self.n_docs, len(self.indptr) - 1))
+
     @classmethod
-    def build(cls, texts: List[str], max_features: Optional[int] = 200000) -> BM25Index:
+    def build(cls, texts: Sequence[str], max_features: Optional[int] = 200000) -> BM25Index:
         from sklearn.feature_extraction.text import CountVectorizer
 
+        if len(texts) > _CHUNKED_BUILD_MIN:
+            return cls._build_chunked(texts, int(max_features or 200000))
         vec = CountVectorizer(tokenizer=tokenize, lowercase=False, token_pattern=None,
                               ngram_range=(1, 2), max_features=max_features, dtype=np.float32)
         tf = vec.fit_transform(texts)
         vocab = {str(k): int(v) for k, v in vec.vocabulary_.items()}
         return cls(tf.tocsc(), vocab)
+
+    @classmethod
+    def _build_chunked(cls, texts: Sequence[str], max_features: int, chunk: int = 20000,
+                       keep: int = 1_500_000) -> BM25Index:
+        """The same index with bounded memory: count terms chunk by chunk (dropping the rarest when the
+        table grows past ``keep``), then index with the chosen vocabulary."""
+        from sklearn.feature_extraction.text import CountVectorizer
+
+        totals: Counter = Counter()
+        for s in range(0, len(texts), chunk):
+            for t in texts[s:s + chunk]:
+                toks = tokenize(t)
+                totals.update(toks)
+                totals.update(f"{a} {b}" for a, b in zip(toks, toks[1:]))
+            floor = 1
+            while len(totals) > keep:
+                totals = Counter({k: v for k, v in totals.items() if v > floor})
+                floor += 1
+        vocab = {t: j for j, t in enumerate(sorted(t for t, _ in totals.most_common(max_features)))}
+        del totals
+        vec = CountVectorizer(tokenizer=tokenize, lowercase=False, token_pattern=None, ngram_range=(1, 2),
+                              vocabulary=vocab, dtype=np.float32)
+        parts = []
+        for s in range(0, len(texts), chunk):
+            tf = vec.transform(texts[s:s + chunk])
+            tf.data = np.minimum(tf.data, 255).astype(np.uint8)
+            tf.indices = tf.indices.astype(np.int32)
+            parts.append(tf)
+        return cls(sp.vstack(parts, format="csr").tocsc(), vocab)
 
     def query_terms(self, query: str) -> List[str]:
         return [t for t in dict.fromkeys(tokenize(query)) if t in self.vocab]
@@ -64,15 +110,15 @@ class BM25Index:
         return [p for p in pairs if p in self.vocab]
 
     def scores(self, query: str, bigram_weight: float = 1.0) -> np.ndarray:
-        out = np.zeros(self.tf.shape[0], dtype=np.float32)
+        out = np.zeros(self.n_docs, dtype=np.float32)
         norm = self.k1 * (1 - self.b + self.b * self.doc_len / max(self.avgdl, 1e-9))
         weighted = [(t, 1.0) for t in self.query_terms(query)]
         weighted += [(t, bigram_weight) for t in self.query_bigrams(query)]
         for term, weight in weighted:
             j = self.vocab[term]
-            start, end = self.tf.indptr[j], self.tf.indptr[j + 1]
-            rows = self.tf.indices[start:end]
-            f = self.tf.data[start:end]
+            start, end = int(self.indptr[j]), int(self.indptr[j + 1])
+            rows = np.asarray(self.indices[start:end])
+            f = np.asarray(self.data[start:end], dtype=np.float32)
             out[rows] += weight * self.idf[j] * f * (self.k1 + 1) / (f + norm[rows])
         return out
 
@@ -101,6 +147,27 @@ class BM25Index:
             return None
         meta = load_json(meta_path)
         return cls(sp.load_npz(tf_path).tocsc(), meta["vocab"], meta["k1"], meta["b"])
+
+    def save_mmap(self, directory: str) -> None:
+        """Uncompressed arrays for serving (counts are capped at 255, which BM25 saturates long before)."""
+        ensure_dir(directory)
+        arrays = {"indptr": np.asarray(self.indptr, dtype=np.int64), "indices": np.asarray(self.indices, dtype=np.int32),
+                  "data": np.minimum(np.asarray(self.data), 255).astype(np.uint8), "doc_len": self.doc_len}
+        for name, arr in arrays.items():
+            np.save(os.path.join(directory, f"bm25_{name}.npy"), arr)
+        save_json({"vocab": self.vocab, "k1": self.k1, "b": self.b}, os.path.join(directory, "bm25_vocab.json"))
+
+    @classmethod
+    def load_mmap(cls, directory: str) -> Optional[BM25Index]:
+        paths = [os.path.join(directory, f"bm25_{name}.npy") for name in _MMAP_PARTS]
+        meta_path = os.path.join(directory, "bm25_vocab.json")
+        if not all(os.path.exists(p) for p in [*paths, meta_path]):
+            return None
+        meta = load_json(meta_path)
+        indptr, indices, data, doc_len = (np.load(p, mmap_mode="r") for p in paths)
+        out = cls.__new__(cls)
+        out._set(np.asarray(indptr), indices, data, np.asarray(doc_len), meta["vocab"], meta["k1"], meta["b"])
+        return out
 
 
 def reciprocal_rank_fusion(rankings: List[np.ndarray], k: int = 60) -> Dict[int, float]:

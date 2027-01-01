@@ -57,8 +57,6 @@ class StatusOut(BaseModel):
     loading: bool
     error: Optional[str] = None
     release: Optional[ReleaseInfo] = None
-    live_search: bool = False
-    live_sources: List[str] = Field(default_factory=list)
     llm: LLMStatus
     persistence: bool = False
     persistence_error: Optional[str] = None
@@ -112,7 +110,6 @@ class PaperHit(BaseModel):
     match: str = "related"
     match_level: Optional[int] = None
     sources: List[str] = Field(default_factory=list)
-    is_new: bool = False
     in_collection: bool = True
 
 
@@ -132,13 +129,8 @@ class SearchOut(BaseModel):
     n_exact: int = 0
     n_related: int = 0
     n_exact_total: int = 0
-    about_total: int = 0
-    source_totals: Dict[str, int] = Field(default_factory=dict)
-    source_status: Dict[str, str] = Field(default_factory=dict)
     has_more: bool = False
-    live: bool = False
-    live_seconds: float = 0.0
-    n_found_online: int = 0
+    n_searched: int = 0
     ambiguous: bool = False
     elapsed_ms: int = 0
 
@@ -271,7 +263,6 @@ class WsPaper(BaseModel):
     cited_by_count: int = 0
     url: str = ""
     in_collection: bool = True
-    is_new: bool = False
     sim: Optional[float] = None
     subtopic: int = -1
     micro: int = -1
@@ -564,7 +555,6 @@ class SettingsOut(BaseModel):
     config_path: str = ""
     release_pin: Optional[str] = None
     db: str = ""
-    live_sources: List[str] = Field(default_factory=list)
 
 
 class ByokIn(BaseModel):
@@ -625,5 +615,4 @@ class JudgeIn(BaseModel):
 # ---------------------------------------------------------------------------
 class BriefIn(BaseModel):
     question: str = Field(min_length=5, max_length=500)
-    use_live: bool = True
     max_papers: int = Field(default=12, ge=4, le=20)

@@ -58,7 +58,10 @@ def test_unfinished_month_is_not_cached(cfg, monkeypatch):
     di._harvest_arxiv(cfg)
     first = len(calls)
     di._harvest_arxiv(cfg)
-    assert len(calls) - first == 2                    # only the current month, once per query
+    # Months that ended less than _SETTLE_DAYS ago are refetched too (early in a month that is last month as well).
+    settled = dt.date.today() - dt.timedelta(days=di._SETTLE_DAYS)
+    slices = di.month_slices(dt.date.fromisoformat(cfg["data"]["date_start"]), dt.date.today())
+    assert len(calls) - first == 2 * sum(hi > settled for _, hi in slices)
 
 
 def test_failed_slices_are_retried_on_the_next_run(cfg, monkeypatch):

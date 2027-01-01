@@ -25,6 +25,7 @@ class GapContext:
     all_papers: pd.DataFrame = field(default_factory=pd.DataFrame)   # whole bundle df (bridge/novelty)
     all_vectors: Optional[np.ndarray] = None                         # unit float32, aligned with all_papers
     value_vectors: Dict[str, Dict[str, np.ndarray]] = field(default_factory=dict)  # facet -> value -> unit vec
+    links: Any = None                         # PaperLinks of the whole bundle (rows = column "bidx")
     sub_labels: Optional[np.ndarray] = None   # sub-group labels within scope (areas / sub-topics) for bridges
     sub_names: Dict[int, str] = field(default_factory=dict)
     facet_aliases: Dict[str, Dict[str, str]] = field(default_factory=dict)   # facet -> raw -> canonical
@@ -53,12 +54,12 @@ def build_context(bundle: Any, idx: np.ndarray, scope: Dict, cfg: Any, embedder:
                   sub_labels: Optional[np.ndarray] = None, sub_names: Optional[Dict[int, str]] = None,
                   all_vectors: Optional[np.ndarray] = None) -> GapContext:
     idx = np.asarray(idx, dtype=int)
-    papers = bundle.df.iloc[idx].copy()
-    papers["bidx"] = idx
-    ids = set(papers["arxiv_id"].astype(str))
+    whole = len(idx) == len(bundle.df)
+    papers = (bundle.df if whole else bundle.df.iloc[idx]).assign(bidx=idx)
+    ids = set() if whole else set(papers["arxiv_id"].tolist())
 
     def sel(df: pd.DataFrame) -> pd.DataFrame:
-        return df[df["arxiv_id"].astype(str).isin(ids)].reset_index(drop=True) if len(df) else df
+        return df[df["arxiv_id"].isin(ids)].reset_index(drop=True) if len(df) and not whole else df
 
     probs = bundle.problems.copy() if len(bundle.problems) else pd.DataFrame()
     pvec = bundle.problem_embeddings
@@ -66,14 +67,15 @@ def build_context(bundle: Any, idx: np.ndarray, scope: Dict, cfg: Any, embedder:
         probs["vrow"] = np.arange(len(probs))
         if pvec is None and embedder is not None:
             pvec = embedder.transform(probs["statement"].astype(str).tolist())
-        probs = probs[probs["arxiv_id"].astype(str).isin(ids)].reset_index(drop=True)
+        probs = sel(probs)
     if all_vectors is None:
-        all_vectors = l2_normalize(np.asarray(bundle.embeddings, dtype=np.float32))
+        all_vectors = bundle.unit_vectors()
     facets = sel(bundle.facets)
-    ctx = GapContext(cfg, scope, papers.reset_index(drop=True), np.asarray(all_vectors[idx], dtype=np.float32),
+    ctx = GapContext(cfg, scope, papers.reset_index(drop=True),
+                     all_vectors if whole else np.asarray(all_vectors[idx], dtype=np.float32),
                      facets, probs, None if pvec is None else l2_normalize(np.asarray(pvec, dtype=np.float32)),
                      sel(bundle.findings), sel(bundle.profiles), pd.Timestamp(bundle.df["date"].max()),
-                     bundle.df, all_vectors, sub_labels=sub_labels, sub_names=dict(sub_names or {}),
+                     bundle.df, all_vectors, links=getattr(bundle, "links", None), sub_labels=sub_labels, sub_names=dict(sub_names or {}),
                      facet_aliases=_aliases(getattr(bundle, "facet_vocab", {}) or {}))
     if embedder is not None and len(facets):
         col = "value" if "value" in facets.columns else "value_raw"

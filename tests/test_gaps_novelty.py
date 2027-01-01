@@ -41,19 +41,11 @@ def test_heuristic_never_addresses(tmp_path):
     assert nc.method == "heuristic" and nc.status != "already_addressed"
 
 
-def test_live_path_includes_live_hits(tmp_path):
+def test_check_reports_how_much_was_checked(tmp_path):
     ctx = _ctx(tmp_path)
-
-    class Searcher:
-        live_enabled = True
-        store = None
-
-        def run(self, q, pages=1, live=True):
-            return {"results": [{"paper_id": "live1", "title": "Long documents handled", "date": "2025-06-01",
-                                 "abstract": "Long documents are handled.", "url": "https://x", "bundle_index": None}]}
-
-    nc = novelty_check(_card(), ctx, StubEmbedder(), FakeLLM(ctx.cfg), ctx.cfg, searcher=Searcher(), live=True)
-    assert nc.scope == "collection+live" and any(h.paper_id == "live1" for h in nc.hits)
+    nc = novelty_check(_card(), ctx, StubEmbedder(), FakeLLM(ctx.cfg), ctx.cfg)
+    assert nc.scope == "collection" and nc.n_checked > 0
+    assert nc.checked_until == f"{ctx.ref_date:%Y-%m-%d}"
 
 
 def _cand():

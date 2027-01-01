@@ -20,7 +20,6 @@ def make_config(tmp_path, **overrides) -> Config:
     raw = cfg.raw
     for key in ("raw_dir", "processed_dir", "reports_dir", "stages_dir", "releases_dir", "live_dir"):
         raw["paths"][key] = str(tmp_path / key)
-    raw["search"]["live"] = False
     raw["data"].update(source="synthetic", profile="custom", max_papers=600,
                        date_start="2022-01-01", date_end="2025-12-31", language_filter=True)
     raw["enrich"]["openalex"] = False
@@ -42,7 +41,6 @@ def make_config(tmp_path, **overrides) -> Config:
     raw["fulltext"]["store_dir"] = str(tmp_path / "fulltext")
     raw["extract"]["store_dir"] = str(tmp_path / "extract")
     raw["workspace"]["cache_dir"] = str(tmp_path / "workspaces")
-    raw["workspace"]["live"] = False
     raw["persistence"]["default_url"] = "sqlite:///" + str(tmp_path / "app.db").replace("\\", "/")
     if os.environ.get("SCHOLARGRID_TEST_POSTGRES") != "1":
         # .env sets SCHOLARGRID_DB_URL for the real app; never let a test write to that database.

@@ -1,0 +1,360 @@
+# Names looked for in every paper's title and abstract ("canonical: alias | alias"). Matching ignores case,
+# hyphens and plurals. The list only needs to cover common tasks, methods, settings and datasets: names found by
+# the AI extraction are added to it. "!" first means the canonical name itself is too ambiguous to look for. Keep entries specific; a word like "classification" alone is useless.
+task:
+  image classification: visual recognition | image recognition
+  object detection: object detector
+  semantic segmentation:
+  instance segmentation: panoptic segmentation
+  medical image segmentation: lesion segmentation | tumor segmentation | organ segmentation
+  image generation: image synthesis | text to image | text to image generation
+  video generation: text to video | video synthesis
+  image editing: text guided image editing
+  image restoration: image denoising | image deblurring | image inpainting
+  super-resolution: image super resolution
+  depth estimation: monocular depth estimation
+  pose estimation: human pose estimation | 6d pose estimation
+  3D reconstruction: novel view synthesis | surface reconstruction
+  point cloud understanding: point cloud segmentation | 3d object detection
+  object tracking: multi object tracking | visual tracking
+  action recognition: activity recognition | human activity recognition
+  video understanding: video question answering | temporal grounding
+  visual question answering: vqa
+  image captioning: visual captioning
+  face recognition: face verification
+  deepfake detection: face forgery detection | synthetic media detection
+  anomaly detection: outlier detection | novelty detection
+  out-of-distribution detection: ood detection
+  person re-identification: person reid
+  optical character recognition: ocr | document understanding
+  remote sensing interpretation: change detection | land cover classification
+  visual localization: visual place recognition | slam | visual odometry
+  machine translation: neural machine translation
+  question answering: open domain question answering | multi hop question answering
+  text summarization: abstractive summarization | document summarization
+  sentiment analysis: aspect based sentiment analysis | opinion mining
+  named entity recognition: entity recognition
+  relation extraction: information extraction | event extraction
+  text classification: document classification | intent classification
+  dialogue systems: conversational agent | dialogue generation | chatbot
+  hallucination detection: hallucination mitigation | factual consistency | factuality evaluation
+  fact checking: fact verification | claim verification | misinformation detection
+  fake news detection: rumor detection
+  hate speech detection: toxicity detection | offensive language detection
+  machine-generated text detection: ai generated text detection | llm generated text detection
+  mathematical reasoning: math reasoning | math word problem
+  commonsense reasoning:
+  logical reasoning: deductive reasoning
+  knowledge editing: model editing
+  text-to-SQL: text2sql | natural language to sql
+  code generation: program synthesis | code synthesis
+  code completion:
+  program repair: automated program repair | bug fixing
+  vulnerability detection: software vulnerability detection
+  code review: code review automation
+  code search: code retrieval
+  software testing: test generation | unit test generation | fuzzing
+  defect prediction: software defect prediction | fault localization
+  technical debt management: self admitted technical debt | technical debt
+  requirements engineering: requirements elicitation
+  log analysis: log parsing | log anomaly detection
+  malware detection: malware classification | ransomware detection
+  intrusion detection: network intrusion detection
+  phishing detection: spam detection
+  formal verification: theorem proving | automated theorem proving | model checking
+  information retrieval: passage retrieval | document retrieval | dense retrieval
+  recommendation: "! recommender system | recommendation system | sequential recommendation | collaborative filtering | personalized recommendation"
+  entity resolution: entity matching | record linkage
+  query optimization: cardinality estimation
+  link prediction: knowledge graph completion
+  node classification: graph classification
+  community detection: graph clustering
+  molecular property prediction: molecule generation | drug discovery
+  protein structure prediction: protein design | protein function prediction
+  drug-target interaction prediction: drug drug interaction
+  time series forecasting: time series prediction | multivariate time series forecasting
+  traffic forecasting: traffic prediction | traffic flow prediction
+  weather forecasting: weather prediction | climate modeling
+  demand forecasting: load forecasting | electricity load forecasting
+  speech recognition: automatic speech recognition | asr
+  speech synthesis: text to speech | tts | voice conversion
+  speaker verification: speaker recognition | speaker diarization
+  speech enhancement: speech separation
+  audio classification: sound event detection
+  music generation: music information retrieval
+  emotion recognition: speech emotion recognition | affective computing
+  autonomous driving: self driving | autonomous vehicle
+  motion planning: path planning | trajectory planning
+  trajectory prediction: motion forecasting
+  robot manipulation: robotic manipulation | dexterous manipulation | grasping
+  robot navigation: visual navigation | vision and language navigation
+  legged locomotion: humanoid locomotion | quadruped locomotion
+  multi-robot coordination: swarm robotics | multi uav
+  disease diagnosis: medical diagnosis | clinical diagnosis | computer aided diagnosis
+  clinical prediction: mortality prediction | clinical risk prediction
+  medical report generation: radiology report generation
+  EEG decoding: brain computer interface | seizure detection
+  credit scoring: credit risk | fraud detection
+  stock prediction: stock price prediction | portfolio optimization
+  automated essay scoring: automatic grading
+  knowledge tracing: student performance prediction
+  combinatorial optimization: vehicle routing | traveling salesman
+  resource allocation: task offloading | job scheduling
+  hyperparameter optimization: automl | neural architecture search
+  causal discovery: causal inference | treatment effect estimation
+  uncertainty quantification: uncertainty estimation | model calibration
+  client selection: client sampling
+  data augmentation: synthetic data generation
+  data annotation: data labeling | crowdsourcing
+  user behaviour modelling: click through rate prediction
+  process mining: predictive process monitoring
+  smart contract analysis: smart contract vulnerability
+  hardware design: rtl generation | high level synthesis | chip design
+  partial differential equation solving: pde solver | surrogate modeling
+  web navigation: gui agent | web agent | computer use agent
+  tool use: function calling | tool calling
+  safety alignment: llm alignment | value alignment
+  jailbreak defence: jailbreak attack | jailbreaking | prompt injection
+  bias detection: bias mitigation | debiasing
+  watermarking: model watermarking | text watermarking
+  machine unlearning: unlearning
+method:
+  large language model: llm | language model
+  vision-language model: vlm | multimodal large language model | mllm | multimodal llm
+  small language model: slm
+  foundation model: pretrained foundation model
+  transformer: vision transformer | self attention
+  state space model: mamba | selective state space model
+  mixture of experts: moe
+  convolutional neural network: cnn | u net | resnet
+  recurrent neural network: lstm | gru | rnn
+  graph neural network: gnn | graph convolutional network | graph attention network | message passing neural network
+  graph transformer:
+  diffusion model: denoising diffusion | latent diffusion | score based generative model
+  flow matching: normalizing flow | rectified flow
+  generative adversarial network: gan
+  variational autoencoder: vae
+  autoencoder: masked autoencoder
+  Gaussian splatting: 3d gaussian splatting | 3dgs
+  neural radiance field: nerf
+  reinforcement learning: deep reinforcement learning
+  offline reinforcement learning: batch reinforcement learning
+  multi-agent reinforcement learning: marl
+  reinforcement learning from human feedback: rlhf | reward model
+  direct preference optimization: dpo | preference optimization
+  GRPO: group relative policy optimization
+  PPO: proximal policy optimization
+  imitation learning: behavior cloning | learning from demonstration
+  diffusion policy:
+  vision-language-action model: vla | vla model
+  world model: latent world model
+  model predictive control: mpc
+  federated learning: fedavg | federated averaging
+  split learning: decentralized learning
+  differential privacy: differentially private
+  homomorphic encryption: secure aggregation | secure multiparty computation
+  blockchain: distributed ledger
+  trusted execution environment: confidential computing
+  contrastive learning: contrastive pretraining
+  self-supervised learning: self supervised pretraining
+  semi-supervised learning: pseudo labeling
+  weakly supervised learning: weak supervision
+  few-shot learning: meta learning
+  zero-shot learning: zero shot transfer
+  transfer learning: domain adaptation | unsupervised domain adaptation
+  domain generalization: distribution shift
+  continual learning: lifelong learning | incremental learning
+  active learning: active learning strategy
+  curriculum learning:
+  multi-task learning: multitask learning
+  knowledge distillation: model distillation | self distillation
+  model quantization: quantization | post training quantization
+  model pruning: structured pruning | network pruning
+  LoRA: low rank adaptation | parameter efficient fine tuning | peft
+  speculative decoding: speculative sampling
+  KV cache compression: kv cache
+  retrieval-augmented generation: rag | retrieval augmented
+  prompt engineering: prompt tuning | prompt optimization
+  in-context learning: few shot prompting
+  chain-of-thought: chain of thought prompting | cot
+  test-time training: test time adaptation
+  test-time compute scaling: inference time scaling | self consistency
+  LLM agents: llm agent | language agent | agentic system | agentic workflow
+  multi-agent system: multi agent llm | agent collaboration
+  LLM-as-a-judge: llm as judge
+  instruction tuning: supervised fine tuning
+  model merging: model fusion
+  knowledge graph: graph rag | ontology
+  knowledge graph embedding:
+  neuro-symbolic method: neurosymbolic | neuro symbolic
+  symbolic regression:
+  Bayesian optimization: bayesian neural network
+  Gaussian process: gaussian process regression
+  conformal prediction:
+  ensemble learning: random forest | gradient boosting | xgboost
+  support vector machine: svm
+  evolutionary algorithm: genetic algorithm | genetic programming | neuroevolution
+  simulated annealing: particle swarm optimization | metaheuristic
+  mixed-integer programming: integer programming | constraint programming | sat solver
+  physics-informed neural network: pinn
+  neural operator: fourier neural operator | deeponet
+  spiking neural network: neuromorphic
+  hyperdimensional computing:
+  Kolmogorov-Arnold network: kan
+  sparse autoencoder: mechanistic interpretability
+  explainable AI: xai | shap | explainability
+  attention visualization: saliency map | grad cam
+  adversarial training: adversarial robustness
+  adversarial attack: adversarial example
+  backdoor attack: data poisoning | poisoning attack
+  membership inference attack: model inversion | gradient inversion
+  optical flow:
+  event camera: event based vision
+  CLIP: contrastive language image pretraining
+  segment anything model: sam
+  tokenization: tokenizer
+  optimal transport: wasserstein
+  low-rank approximation: tensor decomposition | matrix factorization
+  symbolic execution: static analysis | program analysis
+  digital twin:
+  quantum machine learning: quantum neural network | variational quantum
+  topological data analysis: persistent homology
+  hashing: locality sensitive hashing | learned index
+  vector database: approximate nearest neighbor search
+  graph partitioning: graph sampling
+  game theory: mechanism design | nash equilibrium
+  multi-armed bandit: contextual bandit
+  human-in-the-loop: human ai collaboration
+domain:
+  healthcare: clinical | electronic health record | medical imaging | medical | medicine
+  radiology: chest x ray | ct scan | mri
+  pathology: whole slide image | histopathology
+  mental health: depression detection
+  genomics: single cell | dna sequence
+  chemistry: materials science | materials discovery
+  physics: particle physics | fluid dynamics
+  astronomy: astrophysics
+  climate science: earth observation | climate change
+  agriculture: precision agriculture | crop yield | crop disease | farming
+  energy systems: smart grid | power grid
+  manufacturing: industry 4.0 | predictive maintenance | industrial automation
+  construction: "! building information modeling | construction industry | construction site"
+  robotics: robot
+  computer vision:
+  natural language processing: nlp
+  transportation: intelligent transportation system | traffic management
+  aviation: aerospace | satellite
+  maritime: underwater
+  telecommunications: 6g | wireless network | wireless communication
+  internet of things: iot
+  edge computing: edge device | on device | mobile edge computing
+  cloud computing: data center | serverless
+  high-performance computing: hpc | supercomputer
+  finance: financial market | banking | financial
+  cryptocurrency: decentralized finance | defi
+  law: "! legal domain | legal text | legal | legal reasoning"
+  education: classroom | student
+  journalism: news article
+  social media: twitter | reddit
+  e-commerce: online shopping
+  gaming: "! video game | game design | game development"
+  cybersecurity: cyber threat intelligence | cyber security
+  software engineering: software development | open source software
+  scientific discovery: ai for science | scientific literature
+  public policy: ai governance | ai regulation
+  accessibility: blind user | visually impaired
+  low-resource languages: low resource language | indic language | african language
+  cultural heritage: digital humanities
+  creative arts: artist | creative practice
+  virtual reality: augmented reality | mixed reality | extended reality
+  smart city: urban computing
+  emergency response: disaster management
+  sports: "! sport analytics | sports video | athlete | football | basketball"
+  children and older adults: "! older adult | child development | young children"
+dataset:
+  ImageNet: imagenet 1k
+  CIFAR-10: cifar 100 | cifar10
+  MNIST: fashion mnist
+  COCO: ms coco
+  ADE20K:
+  Cityscapes:
+  KITTI:
+  nuScenes:
+  Waymo Open Dataset: waymo
+  ScanNet: scannet200
+  ShapeNet: modelnet40
+  Kinetics: kinetics 400
+  LAION: laion 5b
+  CelebA: celeba hq | ffhq
+  LibriSpeech:
+  Common Voice:
+  GSM8K:
+  MMLU: mmlu pro
+  HumanEval: mbpp
+  SWE-bench: swe bench verified
+  LiveCodeBench:
+  GLUE: superglue
+  SQuAD:
+  HotpotQA: musique | 2wikimultihopqa
+  Natural Questions: triviaqa
+  TruthfulQA:
+  MATH benchmark: math 500 | aime
+  BIG-bench: bbh
+  MT-Bench: alpacaeval | chatbot arena
+  Spider benchmark: bird benchmark
+  MS MARCO: beir
+  MovieLens:
+  Open Graph Benchmark: ogbn
+  Cora: citeseer | pubmed dataset
+  QM9:
+  MIMIC: mimic iii | mimic iv | mimic cxr
+  CheXpert: chestx ray14
+  BraTS:
+  ETT benchmark: etth1
+  D4RL: mujoco
+  Atari: atari 2600
+  LIBERO: calvin benchmark
+  Open X-Embodiment: droid dataset
+  CARLA: nuplan
+  Habitat: "! matterport3d | habitat simulator"
+  WebArena: osworld
+  VirusTotal: cicids2017
+modality:
+  text: textual data | natural language text
+  image: visual data | rgb image
+  video: video data
+  audio: audio signal | acoustic signal
+  speech: spoken language
+  graph: graph structured data
+  tabular: tabular data
+  time series: temporal data | sensor data
+  point cloud: lidar
+  3D: 3d shape | 3d scene
+  code: source code
+  multimodal: multi modal | cross modal
+language:
+  English:
+  Chinese: mandarin
+  Spanish:
+  French:
+  German:
+  Arabic:
+  Hindi:
+  Bengali: bangla
+  Urdu:
+  Japanese:
+  Korean:
+  Vietnamese:
+  Indonesian:
+  Portuguese:
+  Russian:
+  Turkish:
+  Persian: farsi
+  Swahili:
+  Python: python code
+  Java: java program
+  C++: c c++
+  Rust: rust program
+  JavaScript: typescript
+  Solidity:
+  Verilog:

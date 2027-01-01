@@ -9,21 +9,27 @@ phrase at one of three levels (lower is better):
 2. the phrase appears in the abstract,
 3. every content word of the phrase appears within ``window`` words.
 
-Normalised text is computed once per corpus (stored in the bundle as
-``phrase_text.parquet``) so matching is a substring scan that takes
-milliseconds even for 50k papers.
+Two implementations share the same interface: :class:`PhraseIndex` keeps the
+normalised text in memory (small corpora and older releases, stored as
+``phrase_text.parquet``), :class:`DiskPhraseIndex` queries a SQLite full-text
+index on disk, which stays fast and small for hundreds of thousands of papers.
 """
 from __future__ import annotations
 
 import os
 import re
+import sqlite3
+import threading
 import unicodedata
-from typing import Dict, Iterable, List, Optional, Sequence
+from typing import Any, Dict, Iterable, List, Optional, Sequence
 
 import numpy as np
 import pandas as pd
 
+from .utils import replace_file
+
 PHRASE_PARQUET = "phrase_text.parquet"
+PHRASE_DB = "phrases.db"
 LEVEL_TITLE, LEVEL_ABSTRACT, LEVEL_NEAR = 1, 2, 3
 LEVEL_NAMES = {LEVEL_TITLE: "phrase in title", LEVEL_ABSTRACT: "phrase in abstract",
                LEVEL_NEAR: "all words nearby"}
@@ -120,6 +126,14 @@ class PhraseIndex:
                     levels[i] = LEVEL_NEAR
         return levels
 
+    def levels(self, phrases: Sequence[str], mask: Optional[np.ndarray] = None, window: int = 8) -> np.ndarray:
+        """Match level per row (0 = no match)."""
+        out = np.zeros(len(self), dtype=np.uint8)
+        found = self.match(phrases, mask, window)
+        if found:
+            out[np.fromiter(found.keys(), dtype=np.int64)] = np.fromiter(found.values(), dtype=np.uint8)
+        return out
+
     # -- persistence -----------------------------------------------------------
     def save(self, directory: str) -> None:
         pd.DataFrame({"t": [t.strip() for t in self.titles],
@@ -135,6 +149,96 @@ class PhraseIndex:
         if len(df) != n_expected:
             return None
         return cls(df["t"].fillna(""), df["a"].fillna(""), normalized=True)
+
+
+class DiskPhraseIndex:
+    """The same three match levels from a contentless SQLite FTS5 index of the normalised text.
+
+    Level 3 looks for the words near each other within the title or within the abstract (not across the
+    two), and only when fewer than ``NEAR_BELOW`` papers contain the phrase itself: for common phrases it is
+    slow and could never reach the results. Connections are read-only and per thread."""
+
+    NEAR_BELOW = 1000
+
+    def __init__(self, path: str, n: int):
+        self.path, self.n = path, n
+        self._local = threading.local()
+
+    def __len__(self) -> int:
+        return self.n
+
+    @staticmethod
+    def build(directory: str, titles: Iterable[str], abstracts: Iterable[str]) -> str:
+        path = os.path.join(directory, PHRASE_DB)
+        tmp = path + ".tmp"
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        con = sqlite3.connect(tmp)
+        try:
+            con.execute("PRAGMA journal_mode=OFF")
+            con.execute("PRAGMA synchronous=OFF")
+            con.execute("CREATE VIRTUAL TABLE p USING fts5(t, a, content='', columnsize=0, tokenize='ascii')")
+            con.execute("CREATE TABLE info(n INTEGER)")
+            n = 0
+
+            def rows() -> Iterable[tuple]:
+                nonlocal n
+                for n, (t, a) in enumerate(zip(titles, abstracts), start=1):
+                    yield n, normalize(t), normalize(a)
+
+            con.executemany("INSERT INTO p(rowid, t, a) VALUES (?, ?, ?)", rows())
+            con.execute("INSERT INTO p(p) VALUES ('optimize')")
+            con.execute("INSERT INTO info VALUES (?)", (n,))
+            con.commit()
+        finally:
+            con.close()
+        replace_file(tmp, path)
+        return path
+
+    @classmethod
+    def load(cls, directory: str, n_expected: int) -> Optional[DiskPhraseIndex]:
+        path = os.path.join(directory, PHRASE_DB)
+        if not os.path.exists(path):
+            return None
+        out = cls(path, n_expected)
+        n = int(out._con().execute("SELECT n FROM info").fetchone()[0])
+        return out if n == n_expected else None
+
+    def _con(self) -> sqlite3.Connection:
+        con = getattr(self._local, "con", None)
+        if con is None:
+            uri = "file:" + os.path.abspath(self.path).replace("\\", "/").replace("%", "%25").replace("?", "%3f") \
+                .replace("#", "%23") + "?mode=ro&immutable=1"
+            con = self._local.con = sqlite3.connect(uri, uri=True, check_same_thread=False)
+        return con
+
+    def _rows(self, expr: str) -> np.ndarray:
+        cur: Any = self._con().execute("SELECT rowid FROM p WHERE p MATCH ?", (expr,))
+        return np.fromiter((r[0] for r in cur), dtype=np.int64) - 1
+
+    def levels(self, phrases: Sequence[str], mask: Optional[np.ndarray] = None, window: int = 8) -> np.ndarray:
+        out = np.zeros(self.n, dtype=np.uint8)
+
+        def put(rows: np.ndarray, level: int) -> None:
+            new = rows[(out[rows] == 0) | (out[rows] > level)]
+            out[new] = level
+
+        for phrase in dict.fromkeys(normalize(p) for p in phrases if p):
+            if not phrase:
+                continue
+            put(self._rows(f'{{t}} : "{phrase}"'), LEVEL_TITLE)
+            put(self._rows(f'{{a}} : "{phrase}"'), LEVEL_ABSTRACT)
+            words = list(dict.fromkeys(content_tokens(phrase)))
+            if len(words) > 1 and np.count_nonzero(out) < self.NEAR_BELOW:
+                gap = max(window, len(words)) - 2       # FTS5 counts the words between the first and the last
+                put(self._rows("NEAR(" + " ".join(f'"{w}"' for w in words) + f", {gap})"), LEVEL_NEAR)
+        if mask is not None:
+            out[~mask] = 0
+        return out
+
+    def match(self, phrases: Sequence[str], mask: Optional[np.ndarray] = None, window: int = 8) -> Dict[int, int]:
+        lv = self.levels(phrases, mask, window)
+        return {int(i): int(lv[i]) for i in np.flatnonzero(lv)}
 
 
 def matched_words(phrases: Sequence[str], title: str, abstract: str) -> List[str]:

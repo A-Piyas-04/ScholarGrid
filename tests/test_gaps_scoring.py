@@ -29,10 +29,10 @@ def test_novelty_order(tmp_path):
     assert totals[0] > totals[1] > totals[2]
 
 
-def test_confidence_high_needs_live_check(tmp_path):
+def test_confidence_high_needs_an_ai_judged_check(tmp_path):
     ctx = make_ctx(tmp_path, papers_df(3, start="2025-01-01"))
     card, cand = _pair(support=9, status="novel", scope="collection")
     card.scores = score(card, cand, ctx, ctx.cfg)
     assert confidence(card) == "medium"
-    card.novelty = NoveltyCheck(status="novel", scope="collection+live")
+    card.novelty = NoveltyCheck(status="novel", scope="collection", method="llm")
     assert confidence(card) == "high"

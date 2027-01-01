@@ -1,7 +1,7 @@
 """Missing bridges: semantically close groups (areas offline, sub-topics online) that rarely cite each other.
 
-Expected cross-citations from g to h are proportional to h's share of the scope's papers with an OpenAlex
-id: exp = refs_out[g] * |h| / N. ratio = (cross[g->h] + cross[h->g]) / (exp_gh + exp_hg). Groups need
+Expected cross-citations from g to h are proportional to h's share of the scope's grouped papers:
+exp = refs_out[g] * |h| / N. ratio = (cross[g->h] + cross[h->g]) / (exp_gh + exp_hg). Groups need
 reference coverage >= ``bridge_min_ref_coverage``; a pair is a candidate when ratio <= ``bridge_max_ratio``.
 """
 from __future__ import annotations
@@ -10,6 +10,7 @@ from typing import Any, Dict, List
 
 import numpy as np
 
+from ...links import PaperLinks
 from ..evidence import evidence_for, number_evidence
 from ..model import GapCandidate
 
@@ -20,7 +21,11 @@ def detect_bridge(ctx: Any) -> List[GapCandidate]:
     g = ctx.cfg["gaps"]
     labels = ctx.sub_labels
     P = ctx.papers
-    if labels is None or not len(P) or "references" not in P.columns or "openalex_id" not in P.columns:
+    if labels is None or not len(P):
+        return []
+    links = ctx.links if ctx.links is not None else PaperLinks.from_legacy(P, [], {})
+    rows_of = P["bidx"].to_numpy() if ctx.links is not None and "bidx" in P.columns else np.arange(len(P))
+    if not links.cites.nnz:
         return []
     labels = np.asarray(labels)
     groups = [int(c) for c in np.unique(labels) if c >= 0]
@@ -34,34 +39,26 @@ def detect_bridge(ctx: Any) -> List[GapCandidate]:
     if not pairs:
         return []
     threshold = float(np.quantile([s for _, _, s in pairs], float(g["bridge_sim_quantile"])))
-    oa = P["openalex_id"].fillna("").astype(str).to_numpy()
-    group_of = {o: int(labels[i]) for i, o in enumerate(oa) if o and labels[i] >= 0}
-    n_with_id = len(group_of)
-    if not n_with_id:
-        return []
-    refs = [str(r).split() if isinstance(r, str) and r.strip() else [] for r in P["references"].tolist()]
-    size = {c: int(sum(1 for o, lab in zip(oa, labels) if o and lab == c)) for c in groups}
-    coverage = {c: float(np.mean([bool(refs[i]) for i in np.where(labels == c)[0]])) for c in groups}
-    refs_out = {c: 0 for c in groups}
-    cross: Dict[tuple, int] = {}
-    for i, rl in enumerate(refs):
-        src = int(labels[i])
-        if src < 0:
-            continue
-        for w in rl:
-            dst = group_of.get(w)
-            if dst is None:
-                continue
-            refs_out[src] += 1
-            if dst != src:
-                cross[(src, dst)] = cross.get((src, dst), 0) + 1
+    n_grouped = int((labels >= 0).sum())
+    size = {c: int((labels == c).sum()) for c in groups}
+    has_refs = (links.refs.degree() > 0) if links.has_references() else (links.cites.degree() > 0)
+    coverage = {c: float(has_refs[rows_of[labels == c]].mean()) for c in groups}
+    group_at = np.full(links.n, -1, dtype=np.int64)
+    group_at[rows_of] = labels
+    src, dst, _ = links.cites.take(rows_of)
+    a_of, b_of = labels[src], group_at[dst]
+    ok = (a_of >= 0) & (b_of >= 0)
+    a_of, b_of = a_of[ok], b_of[ok]
+    refs_out = {c: int((a_of == c).sum()) for c in groups}
+    pairs_seen, n_seen = np.unique(np.stack([a_of, b_of]), axis=1, return_counts=True)
+    cross = {(int(x), int(y)): int(n) for (x, y), n in zip(pairs_seen.T, n_seen) if x != y}
     out: List[GapCandidate] = []
     min_cov = float(g["bridge_min_ref_coverage"])
     for a, b, sim in pairs:
         if sim < threshold or coverage[a] < min_cov or coverage[b] < min_cov:
             continue
-        exp_ab = refs_out[a] * size[b] / n_with_id
-        exp_ba = refs_out[b] * size[a] / n_with_id
+        exp_ab = refs_out[a] * size[b] / n_grouped
+        exp_ba = refs_out[b] * size[a] / n_grouped
         expected = exp_ab + exp_ba
         if expected < _MIN_EXPECTED:
             continue

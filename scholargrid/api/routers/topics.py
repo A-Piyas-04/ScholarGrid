@@ -1,6 +1,6 @@
 """Topic workspaces: a query-scoped map of sub-topics, an overview and a reading path.
 
-Building one takes seconds to a minute (retrieval, live sources, clustering, LLM labels, OpenAlex lookups),
+Building one takes seconds to a minute (retrieval, clustering, LLM labels),
 so ``POST /topics`` returns a job unless the workspace is already cached.
 """
 from __future__ import annotations

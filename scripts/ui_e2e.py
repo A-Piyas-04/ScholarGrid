@@ -17,7 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "app"))
 
-from streamlit.testing.v1 import AppTest
+from streamlit.testing.v1 import AppTest  # noqa: E402
 
 GAPS_SCRIPT = '''
 import sys
@@ -105,8 +105,8 @@ def main() -> int:
         failures.append(f"user got no gap cards: {hit[0]}")
 
     # --- Step 2: can the user actually understand a card? -------------------------
-    from scholargrid.gaps.workspace import load_cached_gaps
     from scholargrid.config import load_config
+    from scholargrid.gaps.workspace import load_cached_gaps
 
     cfg = load_config()
     import ui as _ui  # noqa

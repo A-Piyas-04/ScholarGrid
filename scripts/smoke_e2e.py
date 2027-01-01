@@ -1,8 +1,7 @@
 """End-to-end check of the two things an end user comes here for: open problems, then a plan.
 
 Drives the same library calls the Streamlit buttons drive, with no browser, so a failure
-points at a real defect rather than at a click. Live sources are off by default to keep runs
-deterministic; pass --live to include the novelty web checks the app would do.
+points at a real defect rather than at a click.
 
     python scripts/smoke_e2e.py              # every saved topic
     python scripts/smoke_e2e.py --topic SATD # one topic, matched on its query
@@ -59,7 +58,6 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="configs/config.yaml")
     ap.add_argument("--topic", default="", help="only topics whose query contains this")
-    ap.add_argument("--live", action="store_true", help="allow live novelty checks (slow, networked)")
     ap.add_argument("--plan", action="store_true", help="also generate a plan for the best card")
     args = ap.parse_args()
 
@@ -98,7 +96,7 @@ def main() -> int:
             covered = sum(1 for p in ws.papers if p.paper_id in ids)
         print(f"  papers with extracted problems: {covered}")
         try:
-            data = gaps_for_workspace(ws, bundle, None, cfg, llm, use_cache=False)
+            data = gaps_for_workspace(ws, bundle, cfg, llm, use_cache=False)
         except Exception:
             print(f"{BAD} gaps_for_workspace raised:")
             traceback.print_exc()
@@ -121,7 +119,7 @@ def main() -> int:
             failures += 1
 
         if args.plan:
-            print(f"\n[3] Plan for the top card")
+            print("\n[3] Plan for the top card")
             from scholargrid.plan.generate import generate_plan
 
             try:

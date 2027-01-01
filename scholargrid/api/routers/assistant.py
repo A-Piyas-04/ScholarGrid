@@ -17,17 +17,17 @@ router = APIRouter(tags=["assistant"])
 def start_brief(body: BriefIn, request: Request, refresh: bool = False, st: AppState = Depends(state)) -> Dict:
     b = st.require()
     version = st.version
-    key = brief_key(body.question, body.use_live, version, st.cfg, body.max_papers)
+    key = brief_key(body.question, version, st.cfg, body.max_papers)
     if not refresh and load_cached_brief(st.cfg, key) is not None:
         return {"ready": True, "key": key}
 
     def run(progress):
-        out = build_brief(body.question, b, st.searcher, st.cfg, st.llm(), use_live=body.use_live,
+        out = build_brief(body.question, b, st.searcher, st.cfg, st.llm(),
                           max_papers=body.max_papers, bundle_version=version, progress=progress,
                           use_cache=not refresh)
         return {"key": out["key"], "brief": out}
 
-    track(st, request, "brief_started", live=body.use_live)
+    track(st, request, "brief_started")
     job = st.jobs.submit("brief", run, dedupe_key=f"brief:{key}:{refresh}", meta={"key": key})
     return {"ready": False, "key": key, "job": job.public()}
 

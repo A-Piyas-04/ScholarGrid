@@ -243,7 +243,7 @@ def test_gaps_page_with_cached_cards(app_config, tmp_path):
 
     cfg, bundle = ui.get_config(), ui.get_bundle()
     ws = build_workspace("language models", bundle, None, cfg, bundle_version=ui.bundle_version(), llm=FakeLLM(cfg))
-    data = gaps_for_workspace(ws, bundle, None, cfg, FakeLLM(cfg))
+    data = gaps_for_workspace(ws, bundle, cfg, FakeLLM(cfg))
     assert data["cards"]
     at = AppTest.from_file(_script(tmp_path, "gaps"), default_timeout=180)
     at.session_state["topic_query"] = "language models"

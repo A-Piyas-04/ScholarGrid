@@ -54,8 +54,7 @@ def score(card: GapCard, cand: GapCandidate, ctx: Any, cfg: Config) -> Scores:
 
 def confidence(card: GapCard) -> str:
     s = card.scores
-    live = card.novelty.scope == "collection+live"
-    if s.evidence >= 0.7 and card.novelty.status == "novel" and live:
+    if s.evidence >= 0.7 and card.novelty.status == "novel" and card.novelty.method == "llm":
         return "high"
     if s.evidence >= 0.4 and card.novelty.status in ("novel", "partially_explored", "not_checked"):
         return "medium"

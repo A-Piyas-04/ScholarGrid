@@ -65,7 +65,7 @@ def _reading_items(card: Any, bundle: Any, workspace: Any, n: int) -> List[Dict]
 def plan_context(card: Any, bundle: Any, cfg: Config, embedder: Any, workspace: Any = None) -> Dict:
     p = cfg["plan"]
     df = bundle.df
-    row_of = {str(a): i for i, a in reversed(list(enumerate(df["arxiv_id"].astype(str))))}
+    row_of = bundle.ids
     refs: List[Dict] = []
     seen: set = set()
 
@@ -114,12 +114,12 @@ def plan_context(card: Any, bundle: Any, cfg: Config, embedder: Any, workspace: 
         r.update(summary=summary[:300], methods=f["methods"][:6], datasets=f["datasets"][:6],
                  metrics=f["metrics"][:6], code_url=code)
 
-    computed = _computed(refs, df, row_of, p)
+    computed = _computed(refs, df, p)
     computed["reading"] = reading
     return {"references": refs, "computed": computed}
 
 
-def _computed(refs: List[Dict], df: pd.DataFrame, row_of: Dict[str, int], p: Dict) -> Dict:
+def _computed(refs: List[Dict], df: pd.DataFrame, p: Dict) -> Dict:
     ds: Counter = Counter()
     ms: Counter = Counter()
     meth: Counter = Counter()
@@ -127,7 +127,7 @@ def _computed(refs: List[Dict], df: pd.DataFrame, row_of: Dict[str, int], p: Dic
         ds.update(r["datasets"])
         ms.update(r["metrics"])
         meth.update(r["methods"])
-    rows = [df.iloc[row_of[r["paper_id"]]] for r in refs if r["paper_id"] in row_of]
+    rows = [df.iloc[r["bundle_index"]] for r in refs if r["bundle_index"] is not None]
     venues: Counter = Counter(str(r.get("venue", "") or "").strip() for r in rows)
     venues.pop("", None)
     people: Counter = Counter()

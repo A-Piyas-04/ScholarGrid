@@ -30,12 +30,6 @@ index:
 validation:
   enforce_gates: false         # report, don't block; decide locally after `release verify`
 
-search:
-  live: false
-
-workspace:
-  live: false
-
 llm:
   provider: none
 

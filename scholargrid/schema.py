@@ -6,11 +6,9 @@ Unknown keys are rejected inside known sections.
 """
 from __future__ import annotations
 
-from typing import Dict, List, Literal, Optional, Union, get_args
+from typing import Dict, List, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
-
-LiveSource = Literal["arxiv", "openalex", "semantic_scholar"]
 
 
 class _Section(BaseModel):
@@ -105,6 +103,8 @@ class Embedding(_Section):
     model_name: str = "all-MiniLM-L6-v2"
     model_revision: Optional[str] = None
     device: Literal["auto", "cpu", "cuda"] = "auto"
+    query_device: Literal["auto", "cpu", "cuda"] = "cpu"
+    bundle_model: bool = True
     dtype: Literal["float32", "float16"] = "float32"
     incremental: bool = True
     tfidf_dims: int = 256
@@ -184,16 +184,6 @@ class Search(_Section):
     related_rel_cutoff: float = Field(default=0.5, ge=0, le=1)
     proximity_window: int = Field(default=8, ge=2)
     synonyms: Dict[str, List[str]] = Field(default_factory=dict)
-    live: bool = True
-    live_sources: List[LiveSource] = Field(
-        default_factory=lambda: list(get_args(LiveSource)))
-    live_per_source: int = Field(default=200, ge=1)
-    live_deadline_s: float = Field(default=10.0, gt=0)
-    s2_budget_s: float = Field(default=6.0, gt=0)
-    live_cache_hours: float = Field(default=24.0, ge=0)
-    live_embed_max: int = Field(default=300, ge=0)
-    live_embed_budget_s: float = Field(default=4.0, ge=0)
-    cooldown_s: float = Field(default=60.0, ge=0)
 
 
 class Sparse(_Section):
@@ -411,8 +401,6 @@ class Workspace(_Section):
     enabled: bool = True
     max_papers: int = Field(default=500, ge=50, le=3000)
     min_papers: int = Field(default=25, ge=5)
-    live: bool = True                       # add one page of arXiv/OpenAlex/S2 results
-    embed_missing_live: int = Field(default=50, ge=0)
     subtopic_k_range: List[int] = Field(default_factory=lambda: [4, 12])
     min_subtopic_size: int = Field(default=8, ge=2)
     micro_min_size: int = Field(default=40, ge=10)
@@ -469,7 +457,6 @@ class Gaps(_Section):
     novelty_recent_months: int = Field(default=18, ge=1)
     novelty_collection_top: int = Field(default=10, ge=1)
     novelty_top_judge: int = Field(default=4, ge=0)
-    novelty_live_queries: int = Field(default=3, ge=0)
     novelty_ttl_days: int = Field(default=30, ge=1)
     weights: Dict[str, float] = Field(default_factory=lambda: {
         "evidence": 0.30, "novelty": 0.25, "feasibility": 0.20, "specificity": 0.15, "recency": 0.10})

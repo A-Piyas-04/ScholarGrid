@@ -187,7 +187,6 @@ def hit(r: Dict, clusters: Dict, abstract_chars: int = ABSTRACT_LIST_CHARS) -> D
         "match": str(r.get("match") or "related"),
         "match_level": None if r.get("match_level") is None else int(r["match_level"]),
         "sources": [str(s) for s in (r.get("sources") or [])],
-        "is_new": bool(r.get("is_new")),
         "in_collection": in_collection,
     }
 
@@ -220,14 +219,6 @@ def split_authors(value: Any) -> List[str]:
     return [a.strip() for a in s.split(sep) if a.strip()]
 
 
-def row_index(bundle: Any) -> Dict[str, int]:
-    idx = getattr(bundle, "_sg_row_index", None)
-    if idx is None:
-        idx = {str(a): i for i, a in enumerate(bundle.df["arxiv_id"].astype(str))}
-        bundle._sg_row_index = idx
-    return idx
-
-
 def _group_facets(rows: pd.DataFrame) -> Dict[str, List[str]]:
     out: Dict[str, List[str]] = {}
     for facet, g in rows.groupby("facet", sort=False):
@@ -236,27 +227,13 @@ def _group_facets(rows: pd.DataFrame) -> Dict[str, List[str]]:
     return out
 
 
-def paper_detail(bundle: Any, searcher: Any, paper_id: str) -> Optional[Dict]:
+def paper_detail(bundle: Any, paper_id: str) -> Optional[Dict]:
     from ..foundations.surveys import is_survey
 
     pid = str(paper_id)
-    i = row_index(bundle).get(pid)
+    i = bundle.row_of(pid)
     if i is None:
-        rec = searcher.paper(pid) if searcher is not None else None
-        if rec is None:
-            return None
-        aid = str(clean(rec.get("arxiv_id")))
-        return {
-            "paper_id": pid, "arxiv_id": aid, "doi": str(clean(rec.get("doi"))), "title": str(rec.get("title") or ""),
-            "abstract": str(clean(rec.get("abstract"))),
-            "authors": split_authors(rec.get("authors")),
-            "venue": str(clean(rec.get("venue"))), "date": str(clean(rec.get("date")))[:10],
-            "primary_category": str(clean(rec.get("primary_category"))),
-            "cited_by_count": int(clean(rec.get("cited_by_count"), 0) or 0), "in_collection": False,
-            "is_survey": is_survey(str(rec.get("title") or ""), str(clean(rec.get("abstract")))),
-            "sources": [str(s) for s in rec.get("sources") or []],
-            "links": links(aid, str(clean(rec.get("doi"))), "", str(clean(rec.get("url")))),
-        }
+        return None
     r = bundle.df.iloc[i]
     aid = str(r["arxiv_id"])
     cid = int(bundle.labels[i])
@@ -279,10 +256,10 @@ def paper_detail(bundle: Any, searcher: Any, paper_id: str) -> Optional[Dict]:
     }
     facets = getattr(bundle, "facets", None)
     if facets is not None and len(facets):
-        out["facets"] = _group_facets(facets[facets["arxiv_id"].astype(str) == aid])
+        out["facets"] = _group_facets(facets[facets["arxiv_id"] == aid])
     problems = getattr(bundle, "problems", None)
     if problems is not None and len(problems):
-        rows = problems[problems["arxiv_id"].astype(str) == aid]
+        rows = problems[problems["arxiv_id"] == aid]
         out["problems"] = [{
             "problem_id": str(p.problem_id), "statement": str(clean(p.statement)), "quote": str(clean(p.quote)),
             "section": str(clean(p.section)), "section_kind": str(clean(p.section_kind)),
@@ -292,13 +269,13 @@ def paper_detail(bundle: Any, searcher: Any, paper_id: str) -> Optional[Dict]:
         } for p in rows.itertuples()]
     findings = getattr(bundle, "findings", None)
     if findings is not None and len(findings):
-        rows = findings[findings["arxiv_id"].astype(str) == aid]
+        rows = findings[findings["arxiv_id"] == aid]
         out["findings"] = [{k: str(clean(getattr(f, k))) for k in
                             ("claim", "task", "dataset", "metric", "direction", "compared_to")}
                            for f in rows.itertuples()]
     profiles = getattr(bundle, "profiles", None)
     if profiles is not None and len(profiles):
-        rows = profiles[profiles["arxiv_id"].astype(str) == aid]
+        rows = profiles[profiles["arxiv_id"] == aid]
         if len(rows):
             p = rows.iloc[0]
             ev = {k.replace("eval_", ""): (None if clean(p.get(k), None) is None else bool(p.get(k)))
@@ -311,14 +288,14 @@ def paper_detail(bundle: Any, searcher: Any, paper_id: str) -> Optional[Dict]:
     return out
 
 
-def paper_record(bundle: Any, searcher: Any, paper_id: str, record: Optional[Dict] = None) -> Optional[Dict]:
-    """A saveable dict for a project (collection or live paper)."""
+def paper_record(bundle: Any, paper_id: str, record: Optional[Dict] = None) -> Optional[Dict]:
+    """A saveable dict for a project."""
     fields = ["paper_id", "arxiv_id", "doi", "url", "title", "authors", "venue", "date", "primary_category",
               "cited_by_count", "sources"]
     if record:
         row = dict(record)
     else:
-        d = paper_detail(bundle, searcher, paper_id)
+        d = paper_detail(bundle, paper_id)
         if d is None:
             return None
         row = dict(d, authors="; ".join(d.get("authors") or []), url=(d.get("links") or {}).get("abs", ""))
@@ -342,7 +319,7 @@ def workspace(ws: Any) -> Dict:
     papers = [{
         "paper_id": p.paper_id, "title": p.title, "abstract": snippet(p.abstract), "date": str(p.date or ""),
         "cited_by_count": int(p.cited_by_count or 0), "url": p.url, "in_collection": p.bundle_index is not None,
-        "is_new": bool(p.is_new), "sim": None if p.sim is None else round(float(p.sim), 4),
+        "sim": None if p.sim is None else round(float(p.sim), 4),
         "subtopic": int(p.subtopic), "micro": int(p.micro)} for p in ws.papers]
     path = [{k: v for k, v in it.items() if k not in ("abstract", "bundle_index")} for it in (ws.reading_path or [])]
     ov = ws.overview or {}

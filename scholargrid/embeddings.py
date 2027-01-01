@@ -31,6 +31,7 @@ from .config import Config
 from .utils import ensure_dir, get_logger, l2_normalize, load_json, save_json
 
 log = get_logger("embed")
+MODEL_DIR = "model"     # inside a release's embedder/ folder; lets the app embed queries without a download
 
 
 def paper_text(df: pd.DataFrame) -> List[str]:
@@ -66,6 +67,8 @@ class Embedder:
         self._vectorizer: Any = None     # tfidf
         self._svd: Any = None            # tfidf
         self.dim: int | None = None
+        self.local_model: Optional[str] = None   # model files shipped inside the release
+        self.device: str = ecfg["device"]
 
     @property
     def fingerprint(self) -> str:
@@ -104,10 +107,13 @@ class Embedder:
             return
         from sentence_transformers import SentenceTransformer
 
-        device = resolve_device(self.cfg["embedding"]["device"])
+        device = resolve_device(self.device)
         log.info("Loading sentence-transformers model '%s' (revision=%s, device=%s).",
                  self.model_name, self.revision or "latest", device)
-        self._model = SentenceTransformer(self.model_name, revision=self.revision, device=device)
+        if self.local_model:
+            self._model = SentenceTransformer(self.local_model, device=device, local_files_only=True)
+        else:
+            self._model = SentenceTransformer(self.model_name, revision=self.revision, device=device)
         if self.max_seq_length:
             self._model.max_seq_length = int(self.max_seq_length)
 
@@ -147,6 +153,8 @@ class Embedder:
                    "model_revision": self.revision, "query_prefix": self.query_prefix,
                    "max_seq_length": self.max_seq_length},
                   os.path.join(directory, "embedder_meta.json"))
+        if self.backend == "minilm" and self.cfg["embedding"]["bundle_model"] and self._model is not None:
+            self._model.save(os.path.join(directory, MODEL_DIR), create_model_card=False)
         if self.backend == "tfidf":
             import joblib
 
@@ -183,8 +191,12 @@ class Embedder:
                     state = pickle.load(fh)
             emb._vectorizer = state["vectorizer"]
             emb._svd = state["svd"]
-        elif emb.backend == "minilm" and not lazy:
-            emb._ensure_model()
+        elif emb.backend == "minilm":
+            local = os.path.join(directory, MODEL_DIR)
+            emb.local_model = local if os.path.exists(os.path.join(local, "modules.json")) else None
+            emb.device = cfg["embedding"]["query_device"]
+            if not lazy:
+                emb._ensure_model()
         return emb
 
 

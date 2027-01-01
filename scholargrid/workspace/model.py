@@ -7,14 +7,14 @@ from typing import Dict, List, Optional
 
 @dataclass
 class WsPaper:
-    paper_id: str                 # arXiv id, or live paper_id
+    paper_id: str                 # arXiv id
     title: str
     abstract: str
     date: str                     # YYYY-MM-DD or YYYY
     cited_by_count: int
     url: str
-    bundle_index: Optional[int]   # None for live papers
-    is_new: bool                  # found online, not in the analysed collection
+    bundle_index: Optional[int]   # None only in workspaces saved by older versions
+    is_new: bool                  # older versions: found online
     sim: Optional[float]
     subtopic: int = -1
     micro: int = -1

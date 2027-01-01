@@ -28,14 +28,12 @@ def render() -> None:
 
 
 def demo_config():
-    """The offline demo build: synthetic papers, fake LLM, synthetic full text, no live sources."""
+    """The offline demo build: synthetic papers, fake LLM, synthetic full text."""
     demo = load_config()
     demo.raw["data"]["source"] = "synthetic"
     demo.raw["data"]["max_papers"] = 800
     demo.raw["llm"]["provider"] = "fake"            # deterministic, no key, no cost
     demo.raw["fulltext"]["source"] = "synthetic"
-    demo.raw["search"]["live"] = False
-    demo.raw["workspace"]["live"] = False
     demo.raw["enrich"]["openalex"] = False
     demo.raw["persistence"]["default_url"] = "sqlite:///data/demo_app.db"
     for section, backend in (("embedding", "tfidf"), ("reduce", "pca"), ("landscape", "pca"), ("cluster", "kmeans")):

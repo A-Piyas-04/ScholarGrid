@@ -88,7 +88,7 @@ def build_workspace(query: str, bundle: Any, searcher: Any, cfg: Config, *, bund
     if lookup is None:
         from ..foundations import WorkLookup
 
-        lookup = WorkLookup(cfg, synthetic=cfg["data"]["source"] == "synthetic")
+        lookup = WorkLookup(cfg, synthetic=cfg["data"]["source"] == "synthetic", offline=True)
     timings: Dict[str, float] = {}
 
     def step(msg: str, frac: float) -> float:
@@ -191,12 +191,10 @@ def build_workspace(query: str, bundle: Any, searcher: Any, cfg: Config, *, bund
         it.pop("abstract", None)
     timings["reading_path"] = round(time.time() - t, 2)
 
-    n_live = sum(1 for p in papers if p.is_new)
     ws = TopicWorkspace(
         key=key, query=query, bundle_version=bundle_version, created_at=time.time(), papers=papers,
         subtopics=subs, overview=overview, reading_path=path,
-        stats={"timings": timings, "n_collection": int(len(idx)), "n_live": int(n_live),
-               "n_live_clustered": int(sum(1 for p in papers[:n_vec] if p.is_new)),
+        stats={"timings": timings, "n_collection": int(len(idx)),
                "k": int(info.get("k") or 0), "silhouette": info.get("silhouette"),
                "reference_coverage": path_info.get("reference_coverage", 0.0),
                "n_citing": path_info.get("n_citing", 0), "labels_pending": labels_pending},

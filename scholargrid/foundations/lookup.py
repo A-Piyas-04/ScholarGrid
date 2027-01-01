@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 import threading
 import time
-from typing import Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional
 
 import pandas as pd
 
@@ -45,8 +45,9 @@ def _row(w: Dict) -> Dict:
 
 
 class WorkLookup:
-    def __init__(self, cfg: Config, synthetic: bool = False):
+    def __init__(self, cfg: Config, synthetic: bool = False, offline: bool = False):
         self.cfg = cfg
+        self.offline = offline      # the app: only what was saved earlier, never a request
         self.f = cfg["foundations"]
         self.path = os.path.join(cfg.raw_dir, "openalex_works_cache.parquet")
         self.synthetic = synthetic
@@ -63,7 +64,7 @@ class WorkLookup:
         have = self.df[self.df["openalex_id"].isin(wanted)]
         fresh = set(have.loc[have["fetched_at"].astype(float) >= ttl, "openalex_id"])
         todo = [i for i in wanted if i not in fresh]
-        if todo:
+        if todo and not self.offline:
             self._fetch(todo, deadline)
         return self.df[self.df["openalex_id"].isin(wanted)].reset_index(drop=True)
 
@@ -104,3 +105,20 @@ class WorkLookup:
                 tmp = self.path + ".tmp"
                 self.df.to_parquet(tmp, index=False)
                 os.replace(tmp, self.path)
+
+
+def release_works(bundle: Any, rows: Iterable[int]) -> pd.DataFrame:
+    """Details of cited works from the release itself, in the :class:`WorkLookup` shape."""
+    works = bundle.links.works
+    out = []
+    for w in works.iloc[list(rows)].itertuples():
+        i = int(w.row)
+        r = bundle.df.iloc[i] if i >= 0 else None
+        url = (f"https://arxiv.org/abs/{w.arxiv_id}" if w.arxiv_id else f"https://doi.org/{w.doi}" if w.doi
+               else f"https://www.semanticscholar.org/paper/{str(w.work_id).removeprefix('s2:')}")
+        out.append({"openalex_id": w.work_id, "title": str(r["title"]) if r is not None else w.title, "year": w.year,
+                    "cited_by_count": int(w.cited_by_count), "doi": w.doi, "arxiv_id": w.arxiv_id, "type": "",
+                    "venue": str(r["venue"] or "") if r is not None else "",
+                    "abstract": str(r["abstract"]) if r is not None else "", "authors": "", "url": url,
+                    "fetched_at": 0.0})
+    return pd.DataFrame(out, columns=COLUMNS)

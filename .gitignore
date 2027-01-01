@@ -74,3 +74,6 @@ reports/screenshots/
 
 # Kaggle notebook local smoke-test outputs
 kaggle/_work/
+
+# Offline collection build and cloud artifacts
+data/build/

@@ -84,11 +84,10 @@ def area(cid: int, st: AppState = Depends(state)) -> Dict:
                         "relative_growth": w.get("relative_growth"), "ci": w.get("ci"),
                         "direction": w.get("direction"), "passes_gate": bool(w.get("passes_gate"))})
     rep_ids = [str(p.get("arxiv_id")) for p in info.get("representative_papers") or []]
-    idx = ser.row_index(b)
-    rep = [ser.bundle_hit(b, idx[a]) for a in rep_ids if a in idx]
+    rep = [ser.bundle_hit(b, i) for i in b.rows_of(rep_ids)]
     cites = sub["cited_by_count"].to_numpy()
     most: Any = rows[np.argsort(-cites, kind="stable")[:8]] if cites.max(initial=0) > 0 else []
-    newest = rows[np.argsort(-sub["date"].astype("int64").to_numpy(), kind="stable")[:8]]
+    newest = rows[np.argsort(-sub["date"].to_numpy().astype("int64"), kind="stable")[:8]]
     ids = sub["arxiv_id"].astype(str).tolist()
     path = (b.reading_paths or {}).get(str(cid)) or (b.reading_paths or {}).get(cid) or []
     cards = ((b.gaps or {}).get("areas") or {}).get(str(cid)) or []
@@ -111,7 +110,7 @@ def area_papers(cid: int, sort: Literal["cited", "newest", "central"] = Query("c
     if sort == "cited":
         order = np.argsort(-sub["cited_by_count"].to_numpy(), kind="stable")
     elif sort == "newest":
-        order = np.argsort(-sub["date"].astype("int64").to_numpy(), kind="stable")
+        order = np.argsort(-sub["date"].to_numpy().astype("int64"), kind="stable")
     else:
         e = np.asarray(b.embeddings[rows], dtype=np.float32)
         c = e.mean(axis=0)

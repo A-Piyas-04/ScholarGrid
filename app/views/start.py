@@ -101,8 +101,6 @@ def render() -> None:
 
     cfg = ui.get_config()
     scope = cfg["scope"]["name"]
-    live = cfg["search"]["live"] and cfg["workspace"]["live"]
     st.caption(f"Covers {len(bundle.df):,} analysed papers"
                + (f" ({scope})" if scope and scope != "all" else "")
-               + (" plus live arXiv/OpenAlex/Semantic Scholar results" if live else "")
                + ". Open problems come from what authors wrote in their papers.")

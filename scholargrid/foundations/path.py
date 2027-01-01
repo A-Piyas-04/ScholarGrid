@@ -6,7 +6,7 @@ across steps (a paper appears once, in its earliest step). ``papers`` must have 
 """
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Container, Dict, List, Optional
 
 import numpy as np
 import pandas as pd
@@ -42,7 +42,8 @@ def _item(step: str, *, paper_id: str, title: str, year: Any, url: str, cites: A
 
 def reading_path(papers: pd.DataFrame, idx: np.ndarray, embeddings: np.ndarray, works: pd.DataFrame,
                  backbone_rows: pd.DataFrame, problems_by_paper: Dict[str, int], sizes: Dict[str, int],
-                 recent_months: int, frontier_months: int, n_base: int) -> List[Dict]:
+                 recent_months: int, frontier_months: int, n_base: int,
+                 corpus_ids: Optional[Container[str]] = None) -> List[Dict]:
     """``papers`` = full bundle df; ``idx`` = bundle row indices of the subset (area or workspace);
     ``works`` = WorkLookup rows for backbone ids; ``backbone_rows`` = scored backbone for the subset."""
     idx = np.asarray(idx, dtype=int)
@@ -53,7 +54,8 @@ def reading_path(papers: pd.DataFrame, idx: np.ndarray, embeddings: np.ndarray, 
     ref_year = int(ref.year)
     seen: set = set()
     out: List[Dict] = []
-    corpus_ids = set(papers["arxiv_id"].astype(str))
+    if corpus_ids is None:
+        corpus_ids = set(papers["arxiv_id"].astype(str))
 
     def add(item: Dict) -> None:
         key = item["paper_id"]

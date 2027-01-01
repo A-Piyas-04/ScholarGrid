@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 
 from ..config import Config
-from ..utils import get_logger, l2_normalize, save_json
+from ..utils import get_logger, save_json
 from . import prompts as _prompts  # noqa: F401  (registers the gap prompts)
 from .context import GapContext, build_context
 from .detectors import DETECTORS, detect_bridge
@@ -117,8 +117,8 @@ def _card(c: GapCandidate, draft: Any, generated_by: Dict) -> GapCard:
                    scope=dict(c.scope), generated_by=generated_by, novelty_queries=draft.novelty_queries)
 
 
-def finalize(pairs: List[Pair], embedder: Any, llm: Any, cfg: Config, *, offline: bool, searcher: Any = None,
-             live: bool = False, max_cards: Optional[int] = None) -> Tuple[List[GapCard], List[GapCard], Dict]:
+def finalize(pairs: List[Pair], embedder: Any, llm: Any, cfg: Config, *, offline: bool,
+             max_cards: Optional[int] = None) -> Tuple[List[GapCard], List[GapCard], Dict]:
     """Returns (cards, already_explored, stats); cards are capped per scope and sorted by score."""
     g = cfg["gaps"]
     ledger = getattr(llm, "ledger", None)
@@ -147,7 +147,7 @@ def finalize(pairs: List[Pair], embedder: Any, llm: Any, cfg: Config, *, offline
         ctx = ctx_of[c.id]
         card = _card(c, draft, gen)
         if g["novelty_check"]:
-            card.novelty = novelty_check(card, ctx, embedder, llm, cfg, searcher=searcher, live=live)
+            card.novelty = novelty_check(card, ctx, embedder, llm, cfg)
         card.scores = score(card, c, ctx, cfg)
         card.confidence = confidence(card)  # type: ignore[assignment]
         (already if card.novelty.status == "already_addressed" else cards).append(card)
@@ -186,7 +186,7 @@ def run_offline_gaps(cfg: Config, bundle_dir: str, llm: Any = None) -> Dict:
         return {"enabled": False}
     b = load_bundle(cfg, directory=bundle_dir)
     llm = llm if llm is not None else get_llm(cfg)
-    all_vecs = l2_normalize(np.asarray(b.embeddings, dtype=np.float32))
+    all_vecs = b.unit_vectors()
     names = area_names(b)
     contexts: List[GapContext] = []
     for cid in sorted(b.clusters_meta):
@@ -204,7 +204,7 @@ def run_offline_gaps(cfg: Config, bundle_dir: str, llm: Any = None) -> Dict:
             pairs += [(c, gctx) for c in detect_bridge(gctx)[: int(cfg["gaps"]["max_candidates_per_scope"])]]
         except Exception as exc:
             log.exception("Global bridge pass failed: %s", exc)
-    cards, already, stats = finalize(pairs, b.embedder, llm, cfg, offline=True, live=False)
+    cards, already, stats = finalize(pairs, b.embedder, llm, cfg, offline=True)
     areas: Dict[str, List[Dict]] = {}
     global_cards: List[Dict] = []
     for card in cards:

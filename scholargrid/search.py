@@ -16,15 +16,15 @@ The query is embedded with the *same* embedder used for the corpus. An
 optional cross-encoder re-ranks the top related candidates. If the embedding
 model is unavailable the search degrades to BM25 and says so
 (``degraded: true``). Results report their cluster distribution so query
-ambiguity across clusters is exposed rather than hidden. Used at runtime (the
-app, together with :mod:`scholargrid.live_search`) and during search
-validation (FR-16).
+ambiguity across clusters is exposed rather than hidden. Used at runtime
+(through :mod:`scholargrid.searcher`) and during search validation (FR-16).
+Nothing here uses the network.
 """
 from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass, field
-from typing import Dict, List, Mapping, Optional, Sequence
+from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 import numpy as np
 import pandas as pd
@@ -32,12 +32,12 @@ import pandas as pd
 from .acronyms import Expansion, expand
 from .bm25 import BM25Index, reciprocal_rank_fusion
 from .phrase import PhraseIndex, matched_words
-from .utils import cosine_topk, get_logger
+from .utils import cosine_topk, get_logger, similarities
 
 log = get_logger("search")
 
 SORT_OPTIONS = ("relevance", "newest", "most_cited", "citation_velocity")
-_FULL_SCAN_MAX = 300_000      # corpora up to this size get an exact similarity for every paper
+FULL_SCAN_MAX = 1_000_000      # corpora up to this size get an exact similarity for every paper
 _AUTO_CUTOFF_MIN_DOCS = 200   # below this the corpus is too small to estimate a cutoff
 
 
@@ -162,6 +162,32 @@ def sort_key(sort: str, rows: List[Dict]) -> Optional[np.ndarray]:
     return None
 
 
+def bundle_results(df: pd.DataFrame, labels: np.ndarray, clusters_meta: Mapping[int, Mapping], rows: Sequence[int],
+                   sims: Sequence[Optional[float]]) -> List[Dict]:
+    """Result records of collection papers, read from disk in one go."""
+    picked = df.iloc[np.asarray(rows, dtype=np.int64)]
+    cols: Dict[str, List[Any]] = {c: picked[c].tolist() if c in picked.columns else [None] * len(picked)
+            for c in ("arxiv_id", "doi", "title", "abstract", "authors", "venue", "primary_category", "date",
+                      "cited_by_count", "citation_velocity")}
+    out = []
+    for n, (i, sim) in enumerate(zip(rows, sims)):
+        cid, aid = int(labels[i]), str(cols["arxiv_id"][n])
+        out.append({
+            "rank": 0, "paper_id": aid, "arxiv_id": aid, "doi": str(cols["doi"][n] or ""),
+            "url": f"https://arxiv.org/abs/{aid}", "title": cols["title"][n],
+            "abstract": str(cols["abstract"][n] or ""), "authors": str(cols["authors"][n] or ""),
+            "venue": str(cols["venue"][n] or ""), "primary_category": cols["primary_category"][n],
+            "date": cols["date"][n].strftime("%Y-%m-%d"), "cluster_id": cid,
+            "cluster_label": clusters_meta.get(cid, {}).get("label", "noise" if cid == -1 else ""),
+            "score": round(float(sim or 0.0), 4), "sim": None if sim is None else round(float(sim), 4),
+            "cited_by_count": int(cols["cited_by_count"][n] or 0),
+            "citation_velocity": float(cols["citation_velocity"][n] or 0.0),
+            "matched_terms": [], "match": "related", "match_level": None,
+            "arxiv_url": f"https://arxiv.org/abs/{aid}", "sources": ["collection"], "bundle_index": int(i),
+        })
+    return out
+
+
 def search(query: str, embedder, embeddings: np.ndarray,
            df: pd.DataFrame, labels: np.ndarray,
            clusters_meta: Dict[int, Dict], top_k: Optional[int] = None, *,
@@ -201,8 +227,8 @@ def search(query: str, embedder, embeddings: np.ndarray,
         try:
             if qvec is None:
                 qvec = embedder.encode_query(exp.embed_text)
-            if len(embeddings) <= _FULL_SCAN_MAX:
-                sims_all = np.asarray(embeddings @ qvec, dtype=np.float32)
+            if len(embeddings) <= FULL_SCAN_MAX:
+                sims_all = similarities(embeddings, qvec)
                 dense_idx = _top(sims_all, candidate_k, mask)
                 dense_sims = {int(i): float(sims_all[i]) for i in dense_idx}
             else:
@@ -225,24 +251,27 @@ def search(query: str, embedder, embeddings: np.ndarray,
     max_lex = float(lex_all.max()) if lex_all is not None and len(lex_all) and lex_all.max() > 0 else 1.0
 
     # -- exact section -------------------------------------------------------
-    levels: Dict[int, int] = {}
+    levels = np.zeros(len(df), dtype=np.uint8)
     if query and mode is None:
         pidx = phrase_index if phrase_index is not None else PhraseIndex.from_frame(df)
-        levels = pidx.match(exp.phrases, mask, int(scfg.get("proximity_window", 8)))
+        levels = pidx.levels(exp.phrases, mask, int(scfg.get("proximity_window", 8)))
 
-    def exact_score(i: int) -> float:
-        s = float(sims_all[i]) if sims_all is not None else dense_sims.get(i, 0.0)
-        lex = float(lex_all[i]) / max_lex if lex_all is not None else 0.0
-        return s + 0.5 * lex
-
-    exact_order = sorted(levels, key=lambda i: (levels[i], -exact_score(i)))
-    n_exact_total = len(exact_order)
-    exact_order = _boosted(exact_order[:cap_exact], df, citation_weight, rrf_k)
+    hits = np.flatnonzero(levels)
+    n_exact_total = len(hits)
+    if sims_all is not None:
+        exact_score = sims_all[hits].astype(np.float64)
+    else:
+        exact_score = np.array([dense_sims.get(int(i), 0.0) for i in hits], dtype=np.float64)
+    if lex_all is not None:
+        exact_score = exact_score + 0.5 * lex_all[hits] / max_lex
+    exact_order = [int(i) for i in hits[np.lexsort((-exact_score, levels[hits]))][:cap_exact]]
+    exact_order = _boosted(exact_order, df, citation_weight, rrf_k)
 
     # -- related section -----------------------------------------------------
-    exact_set = set(levels)
-    d_idx = np.array([i for i in dense_idx if int(i) not in exact_set], dtype=np.int64)
-    l_idx = np.array([i for i in lex_idx if int(i) not in exact_set], dtype=np.int64)
+    d_idx = np.asarray(dense_idx, dtype=np.int64)
+    d_idx = d_idx[levels[d_idx] == 0]
+    l_idx = np.asarray(lex_idx, dtype=np.int64)
+    l_idx = l_idx[levels[l_idx] == 0]
     if len(dense_idx) and len(lex_idx) and hybrid:
         fused = reciprocal_rank_fusion([d_idx, l_idx], k=rrf_k)
         related = sorted(fused, key=lambda i: -fused[i])
@@ -267,48 +296,20 @@ def search(query: str, embedder, embeddings: np.ndarray,
             used_mode += "+rerank"
         except Exception as exc:  # pragma: no cover - model dependent
             log.warning("Re-ranker failed (%s); keeping fused order.", exc)
+    more_related = len(related) > cap_related
     related = _boosted(related[:cap_related], df, citation_weight, rrf_k)
 
     order = [(i, "exact") for i in exact_order] + [(i, "related") for i in related]
     if top_k is not None:
         order = order[:top_k]
 
-    results: List[Dict] = []
-    for i, match in order:
-        r = df.iloc[i]
-        cid = int(labels[i])
-        sim = float(sims_all[i]) if sims_all is not None else dense_sims.get(i)
-        if sim is not None:
-            score = sim
-        else:
-            score = float(lex_all[i]) / max_lex if lex_all is not None else 0.0
-        aid = str(r["arxiv_id"])
-        results.append({
-            "rank": 0,
-            "paper_id": aid,
-            "arxiv_id": aid,
-            "doi": str(r.get("doi", "") or ""),
-            "url": f"https://arxiv.org/abs/{aid}",
-            "title": r["title"],
-            "abstract": str(r.get("abstract", "") or ""),
-            "authors": str(r.get("authors", "") or ""),
-            "venue": str(r.get("venue", "") or ""),
-            "primary_category": r["primary_category"],
-            "date": r["date"].strftime("%Y-%m-%d"),
-            "cluster_id": cid,
-            "cluster_label": clusters_meta.get(cid, {}).get("label", "noise" if cid == -1 else ""),
-            "score": round(float(score), 4),
-            "sim": None if sim is None else round(sim, 4),
-            "cited_by_count": int(r.get("cited_by_count", 0) or 0),
-            "citation_velocity": float(r.get("citation_velocity", 0.0) or 0.0),
-            "matched_terms": matched_words(exp.phrases, r["title"], r.get("abstract", "")),
-            "match": match,
-            "match_level": levels.get(i),
-            "arxiv_url": f"https://arxiv.org/abs/{aid}",
-            "sources": ["collection"],
-            "is_new": False,
-            "bundle_index": int(i),
-        })
+    row_sims = [float(sims_all[i]) if sims_all is not None else dense_sims.get(i) for i, _ in order]
+    results = bundle_results(df, labels, clusters_meta, [i for i, _ in order], row_sims)
+    for row, (i, match) in zip(results, order):
+        if row["sim"] is None and lex_all is not None:
+            row["score"] = round(float(lex_all[i]) / max_lex, 4)
+        row.update(matched_terms=matched_words(exp.phrases, row["title"], row["abstract"]), match=match,
+                   match_level=int(levels[i]) or None)
 
     key = sort_key(sort, results) if sort != "relevance" else None
     if key is not None:
@@ -328,6 +329,7 @@ def search(query: str, embedder, embeddings: np.ndarray,
         "n_exact": sum(1 for r in results if r["match"] == "exact"),
         "n_related": sum(1 for r in results if r["match"] == "related"),
         "n_exact_total": n_exact_total,
+        "more_related": more_related,
         "expansion": list(exp.added),
         "phrases": list(exp.phrases),
         "api_phrases": list(exp.api_phrases),

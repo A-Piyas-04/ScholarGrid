@@ -144,3 +144,34 @@ def cosine_topk(query_vec: np.ndarray, matrix: np.ndarray, k: int) -> tuple[np.n
     idx = np.argpartition(-sims, k - 1)[:k]
     idx = idx[np.argsort(-sims[idx])]
     return idx, sims[idx]
+
+
+def similarities(matrix: np.ndarray, vec: np.ndarray, chunk: int = 16384) -> np.ndarray:
+    """``matrix @ vec`` as float32. float16 matrices are converted in chunks on a few threads, because
+    numpy multiplies half precision one number at a time."""
+    v = np.asarray(vec, dtype=np.float32)
+    if matrix.dtype == np.float32 or len(matrix) <= chunk:
+        return np.asarray(np.asarray(matrix, dtype=np.float32) @ v, dtype=np.float32)
+    from concurrent.futures import ThreadPoolExecutor
+
+    out = np.empty(len(matrix), dtype=np.float32)
+
+    def part(s: int) -> None:
+        out[s:s + chunk] = np.asarray(matrix[s:s + chunk], dtype=np.float32) @ v
+
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(part, range(0, len(matrix), chunk)))
+    return out
+
+
+def replace_file(tmp: str, path: str, wait_s: float = 60.0) -> None:
+    """``os.replace`` that waits while Windows (usually the virus scanner) still holds a large new file."""
+    deadline = time.monotonic() + wait_s
+    while True:
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if time.monotonic() > deadline:
+                raise
+            time.sleep(0.25)
