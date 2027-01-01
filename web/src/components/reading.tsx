@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { fmtInt, paperHref } from "@/lib/format";
+import { paperHref, plural } from "@/lib/format";
 import type { ReadingItem } from "@/lib/types";
 import { SavePaperButton } from "./paper";
 import { Tag } from "./ui";
@@ -31,7 +31,7 @@ export function ReadingItemRow({ it, topic }: { it: ReadingItem; topic?: string 
         )}
         <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm text-muted">
           {it.year ? <span>{it.year}</span> : null}
-          {it.cited_by_count ? <span className="tabular">{fmtInt(it.cited_by_count)} citations</span> : null}
+          {it.cited_by_count ? <span className="tabular">{plural(it.cited_by_count, "citation")}</span> : null}
           {!it.in_corpus ? <span>outside the collection</span> : null}
           {it.level ? <Tag tone="outline">{LEVEL[it.level] ?? it.level}</Tag> : null}
         </p>

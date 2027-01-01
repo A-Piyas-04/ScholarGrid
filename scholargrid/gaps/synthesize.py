@@ -7,6 +7,7 @@ retry naming the foreign entities; second failure -> template. Quota stops turn 
 from __future__ import annotations
 
 import json
+import textwrap
 from typing import Any, Dict, List, Tuple
 
 from ..config import Config
@@ -58,7 +59,10 @@ def _vars(c: GapCandidate, extra: str = "") -> Dict[str, str]:
 def template_card(c: GapCandidate) -> GapDraft:
     """No-LLM fallback: honest, generic wording per type."""
     terms = [v for k, v in c.key_terms.items() if k != "trigger"]
-    title = (TYPE_LABELS.get(c.type, "Research gap") + ": " + " × ".join(terms))[:90]
+    if "problem" in c.key_terms:                     # the card already shows its type, so the problem itself is the title
+        title = textwrap.shorten(c.seed_statement, 110, placeholder="…")
+    else:
+        title = textwrap.shorten(TYPE_LABELS.get(c.type, "Research gap") + ": " + " × ".join(terms), 110, placeholder="…")
     first_id = c.evidence[0].eid if c.evidence else "E1"
     return GapDraft(
         reject=False, reject_reason="", title=title, statement=c.seed_statement,

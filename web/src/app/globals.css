@@ -186,8 +186,9 @@ mark {
   font-optical-sizing: auto;
 }
 
+/* Numbers in columns. The font's own tabular figures also widen commas and points ("1 , 270"), so only lining is set. */
 .tabular {
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: lining-nums;
 }
 
 /* Long-form reading text (abstracts, briefs, plans). */

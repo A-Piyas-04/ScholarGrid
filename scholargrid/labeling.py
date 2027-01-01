@@ -100,6 +100,8 @@ _ACRONYMS = {
     "iot": "IoT", "api": "API", "ml": "ML", "vlm": "VLM", "vlms": "VLMs",
     "vla": "VLA", "rag": "RAG", "cuda": "CUDA", "sql": "SQL", "qa": "QA",
     "mri": "MRI", "ct": "CT", "asr": "ASR", "tts": "TTS", "hpc": "HPC",
+    "dp": "DP", "ocr": "OCR", "uav": "UAV", "uavs": "UAVs", "slam": "SLAM", "lora": "LoRA", "vqa": "VQA", "nerf": "NeRF",
+    "cnn": "CNN", "cnns": "CNNs", "gan": "GAN", "gans": "GANs", "pde": "PDE", "pdes": "PDEs", "mimo": "MIMO", "ecg": "ECG",
 }
 
 

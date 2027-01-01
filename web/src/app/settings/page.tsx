@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Container } from "@/components/shell";
 import { Button, Callout, ErrorState, Input, JobProgress, ListSkeleton, PageHeader, SectionTitle, Tag } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { fmtDate, fmtInt } from "@/lib/format";
+import { fmtDate, fmtInt, plural } from "@/lib/format";
 import { useBuild } from "@/lib/hooks";
 import { useToast } from "@/lib/project";
 import type { Job, ReleaseRow, Settings } from "@/lib/types";
@@ -124,8 +124,8 @@ export default function SettingsPage() {
           <section>
             <SectionTitle>Data releases</SectionTitle>
             <p className="max-w-[70ch] text-ink-2">
-              Each release is a frozen, validated build of the collection. Import a new one (for example from the Kaggle
-              notebooks) with <code>python -m scholargrid.release import &lt;folder or zip&gt;</code>, then switch to it here.
+              Each release is a frozen, validated build of the collection. Import a new one (for example from the cloud
+              pipeline) with <code>python -m scholargrid.release import &lt;folder or zip&gt;</code>, then switch to it here.
             </p>
             {s.data.release_pin ? (
               <Callout tone="info" className="mt-4">A pin is set (<code>{s.data.release_pin}</code>), so switching here is disabled.</Callout>
@@ -142,7 +142,7 @@ export default function SettingsPage() {
                         {r.gates_passed === false ? <Tag tone="amber" className="ml-2">Checks not all passed</Tag> : null}
                       </p>
                       <p className="text-sm text-muted">
-                        {fmtInt(r.n_papers)} papers, {r.embedding_model.split("@")[0] || "unknown model"}, {r.size_mb} MB
+                        {plural(r.n_papers, "paper")}, {r.embedding_model.split("@")[0] || "unknown model"}, {r.size_mb} MB
                         {r.ndcg_at_10 != null ? `, nDCG@10 ${r.ndcg_at_10.toFixed(3)}` : ""}, built {fmtDate(r.created_at.slice(0, 10))}
                       </p>
                     </div>

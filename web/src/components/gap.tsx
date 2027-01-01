@@ -6,7 +6,7 @@ import { Bookmark, BookmarkCheck, ChevronDown, ExternalLink, RefreshCw } from "l
 import Link from "next/link";
 import { useState } from "react";
 import { api } from "@/lib/api";
-import { ago, fmtDate, fmtInt, paperHref } from "@/lib/format";
+import { ago, fmtDate, paperHref, plural } from "@/lib/format";
 import { useProject } from "@/lib/project";
 import type { GapCard, GapTypes } from "@/lib/types";
 import { buttonClass, Tag } from "./ui";
@@ -37,6 +37,17 @@ const VERDICT: Record<string, string> = {
   unjudged: "not judged",
 };
 
+/** Stored quotes stop at a length limit; end a cut one at a word, with an ellipsis. */
+function wholeWords(quote: string): string {
+  const q = quote.trim();
+  return q.length < 290 || /[.!?;:)"”]$/.test(q) ? q : `${q.replace(/\s+\S*$/, "")}…`;
+}
+
+/** Without AI wording the title is only a shortened statement; pages then show the full sentence once. */
+export function titleRepeats(card: GapCard): boolean {
+  return card.statement.startsWith(card.title.replace(/…$/, ""));
+}
+
 export function useGapTypes() {
   return useQuery({ queryKey: ["gap-types"], queryFn: () => api.get<GapTypes>("/gaps/types"), staleTime: Infinity }).data ?? {};
 }
@@ -66,9 +77,10 @@ export function GapCardView({
   const saved = savedGapIds.has(card.id);
   const nov = NOVELTY[card.novelty?.status ?? "not_checked"] ?? NOVELTY.not_checked;
   const quotes = card.evidence.filter((e) => e.quote);
-  const preview = (quotes.length ? quotes : card.evidence).slice(0, 2);
+  const preview = (quotes.length ? quotes : card.evidence).slice(0, 1);
   const typeInfo = types[card.type];
   const scores = card.scores;
+  const repeated = titleRepeats(card);
 
   return (
     <article className="rounded-[14px] border border-line bg-surface">
@@ -77,13 +89,13 @@ export function GapCardView({
           <Tag tone="pen" title={typeInfo?.help}>{typeInfo?.label ?? card.type.replace(/_/g, " ")}</Tag>
           <Tag tone={nov.tone} title={nov.help}>{nov.label}</Tag>
           <Tag tone="outline" title="How many independent papers support it">
-            {card.confidence} confidence
+            Evidence: {card.confidence}
           </Tag>
-          <Tag tone="outline">{card.feasibility} feasibility</Tag>
+          <Tag tone="outline" title="How realistic it is for a small project">Feasibility: {card.feasibility}</Tag>
           {card.beginner_friendly ? <Tag tone="verd">Good first project</Tag> : null}
         </div>
-        <h3 className="serif mt-3 text-[1.375rem] leading-snug text-ink">{card.title}</h3>
-        <p className="mt-2 max-w-[72ch] text-[1rem] leading-relaxed text-ink-2">{card.statement}</p>
+        <h3 className="serif mt-3 text-[1.375rem] leading-snug text-ink">{repeated ? card.statement : card.title}</h3>
+        {repeated ? null : <p className="mt-2 max-w-[72ch] text-[1rem] leading-relaxed text-ink-2">{card.statement}</p>}
         {card.why_it_matters ? (
           <p className="mt-2 max-w-[72ch] text-[0.9375rem] text-muted">
             <span className="font-semibold text-ink-2">Why it matters: </span>
@@ -96,7 +108,7 @@ export function GapCardView({
             <li key={e.eid} className="text-[0.9375rem]">
               {e.quote ? (
                 <blockquote className="serif text-[1.0625rem] leading-relaxed text-ink-2">
-                  “<span className="mark">{e.quote}</span>”
+                  “<span className="mark">{wholeWords(e.quote)}</span>”
                 </blockquote>
               ) : e.note ? (
                 <p className="text-ink-2">{e.note}</p>
@@ -131,7 +143,7 @@ export function GapCardView({
             </button>
           ) : null}
           <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className={buttonClass("ghost", "sm")}>
-            {open ? "Hide" : "Show"} evidence and checks
+            {open ? "Hide" : "Show"} {plural(card.evidence.length, "paper")} and checks
             <ChevronDown className={clsx("size-4 transition-transform", open && "rotate-180")} aria-hidden />
           </button>
         </div>
@@ -155,7 +167,7 @@ export function GapCardView({
                       </span>
                       {e.quote ? (
                         <p className="serif mt-1 text-ink-2">
-                          “<span className="mark">{e.quote}</span>”
+                          “<span className="mark">{wholeWords(e.quote)}</span>”
                           {e.anchor_url ? (
                             <a href={e.anchor_url} target="_blank" rel="noopener noreferrer" className="ml-1 inline-flex align-middle text-pen" aria-label="Open the passage">
                               <ExternalLink className="size-3.5" />
@@ -176,7 +188,7 @@ export function GapCardView({
                 {nov.help}
                 {card.novelty?.checked_at ? ` Checked ${ago(card.novelty.checked_at)}` : ""}
                 {card.novelty?.n_checked
-                  ? ` against ${fmtInt(card.novelty.n_checked)} papers${card.novelty.checked_until ? ` published up to ${fmtDate(card.novelty.checked_until)}` : ""}.`
+                  ? ` against ${plural(card.novelty.n_checked, "paper")}${card.novelty.checked_until ? ` published up to ${fmtDate(card.novelty.checked_until)}` : ""}.`
                   : card.novelty?.checked_at ? " against the collection." : ""}
               </p>
               {card.novelty?.hits?.length ? (

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { PlanExports, PlanView } from "@/components/plan";
+import { titleRepeats } from "@/components/gap";
 import { Container } from "@/components/shell";
 import { Button, Callout, EmptyState, ErrorState, JobProgress, Label, LinkButton, ListSkeleton, Select, Tag, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -94,8 +95,8 @@ function PlanBuilder() {
               {card.data.area?.name ?? (topic || "your topic")}
             </Link>
           </p>
-          <h1 className="serif mt-1 text-[1.5rem] leading-snug text-ink">{c.title}</h1>
-          <p className="mt-2 text-[0.9375rem] text-ink-2">{c.statement}</p>
+          <h1 className="serif mt-1 text-[1.5rem] leading-snug text-ink">{titleRepeats(c) ? c.statement : c.title}</h1>
+          {titleRepeats(c) ? null : <p className="mt-2 text-[0.9375rem] text-ink-2">{c.statement}</p>}
         </div>
         <form
           className="space-y-5 rounded-[10px] border border-line bg-surface p-5"
@@ -197,7 +198,7 @@ function PlanBuilder() {
             </p>
             <div className="mt-4 flex flex-wrap gap-1.5">
               <Tag tone="outline">{c.evidence.length} evidence papers</Tag>
-              <Tag tone="outline">{c.feasibility} feasibility</Tag>
+              <Tag tone="outline">Feasibility: {c.feasibility}</Tag>
             </div>
             <Callout tone="info" className="mt-6 max-w-[60ch]">
               Set your weeks, goal and compute on the left, then choose <b>Write my plan</b>. It uses one AI request; without

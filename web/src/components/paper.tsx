@@ -3,7 +3,7 @@
 import clsx from "clsx";
 import { Bookmark, BookmarkCheck, ExternalLink } from "lucide-react";
 import Link from "next/link";
-import { fmtDate, fmtInt, highlightParts, paperHref, shortAuthors } from "@/lib/format";
+import { fmtDate, highlightParts, paperHref, shortAuthors, plural } from "@/lib/format";
 import { useProject } from "@/lib/project";
 import type { PaperHit } from "@/lib/types";
 import { Tag } from "./ui";
@@ -40,13 +40,13 @@ export function SavePaperButton({
       aria-pressed={saved}
       className={clsx(
         "inline-flex items-center gap-1.5 rounded-[7px] border text-sm font-medium transition-colors disabled:opacity-60",
-        compact ? "h-8 px-2.5" : "h-9 px-3",
+        compact ? "h-8 px-2.5 max-sm:h-10 max-sm:w-10 max-sm:justify-center max-sm:px-0" : "h-9 px-3",
         saved ? "border-pen bg-pen-soft text-pen" : "border-line-strong bg-surface text-ink-2 hover:border-pen hover:text-pen",
       )}
       title={saved ? "Remove from the project" : "Save to the project"}
     >
       {saved ? <BookmarkCheck className="size-4" aria-hidden /> : <Bookmark className="size-4" aria-hidden />}
-      {saved ? "Saved" : "Save"}
+      <span className={compact ? "max-sm:sr-only" : undefined}>{saved ? "Saved" : "Save"}</span>
     </button>
   );
 }
@@ -89,7 +89,7 @@ export function PaperRow({
           {authors ? <span className="text-ink-2">{authors}</span> : null}
           {hit.date ? <span>{fmtDate(hit.date)}</span> : null}
           {hit.venue ? <span className="italic">{hit.venue}</span> : null}
-          {hit.cited_by_count > 0 ? <span className="tabular">{fmtInt(hit.cited_by_count)} citations</span> : null}
+          {hit.cited_by_count > 0 ? <span className="tabular">{plural(hit.cited_by_count, "citation")}</span> : null}
         </p>
         {hit.abstract ? (
           <p className="mt-2 max-w-[78ch] text-[0.9375rem] leading-relaxed text-ink-2">
@@ -119,7 +119,7 @@ export function PaperRow({
             className="inline-flex h-8 items-center gap-1 rounded-[7px] px-2 text-sm text-muted hover:text-pen"
             title="Open at the source"
           >
-            <ExternalLink className="size-3.5" aria-hidden /> Source
+            <ExternalLink className="size-3.5 max-sm:size-4" aria-hidden /> <span className="max-sm:sr-only">Source</span>
           </a>
         ) : null}
       </div>

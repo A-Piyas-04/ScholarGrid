@@ -4,10 +4,10 @@ export type Relation = "cites" | "cited_by" | "shared" | "similar";
 
 export const RELATIONS: Relation[] = ["cites", "cited_by", "shared", "similar"];
 
-export const LAYERS: { id: Layer; label: string; help: string; color: string; dash?: string }[] = [
+export const LAYERS: { id: Layer; label: string; short?: string; help: string; color: string; dash?: string }[] = [
   { id: "cites", label: "Citations", help: "An arrow points from a paper to the work it cites.", color: "var(--pen)" },
-  { id: "shared", label: "Shared references", help: "Both papers cite at least two of the same works.", color: "var(--amber)", dash: "7 4" },
-  { id: "similar", label: "Similar meaning", help: "The two abstracts are about nearly the same thing.", color: "var(--verd)", dash: "2 4" },
+  { id: "shared", label: "Shared references", short: "Shared refs", help: "Both papers cite at least two of the same works.", color: "var(--amber)", dash: "7 4" },
+  { id: "similar", label: "Similar meaning", short: "Similar", help: "The two abstracts are about nearly the same thing.", color: "var(--verd)", dash: "2 4" },
 ];
 
 export const layerOf = (r: Relation): Layer => (r === "cited_by" ? "cites" : r);

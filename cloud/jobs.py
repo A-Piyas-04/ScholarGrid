@@ -3,7 +3,7 @@
     python cloud/jobs.py fetch                          # inputs from the public GitHub release
     python cloud/jobs.py bench                          # which runtime embeds fastest, with the same vectors
     python cloud/jobs.py finetune                       # fine-tuning trial + vectors for the comparison
-    python cloud/jobs.py embed --shard 0 --of 4         # one quarter of the collection; resumable
+    python cloud/jobs.py embed                          # the whole collection (about 75 min); resumable
     python cloud/jobs.py analyze                        # areas, map, keyword index, names, trends
     python cloud/jobs.py publish --name <job>           # send finished files back
 
@@ -127,6 +127,11 @@ def embed(shard: int, of: int, kind: str, limit: int, model_path: str) -> None:
     df = papers(limit, ("arxiv_id", "title", "abstract"))
     lo, hi = len(df) * shard // of, len(df) * (shard + 1) // of
     out = os.path.join(OUT, f"embed-{shard}")
+    if not limit and not os.path.isdir(out):
+        try:                                     # a replaced machine continues from what was already sent back
+            receive(f"embed-{shard}")
+        except subprocess.CalledProcessError:
+            say("nothing published yet; starting from the first paper")
     os.makedirs(out, exist_ok=True)
     model, t0, done = None, time.time(), 0
     starts = list(range(lo, hi, CHUNK))
@@ -191,9 +196,9 @@ def finetune(pairs: int, pool: int) -> None:
 
 
 # -- analysis ------------------------------------------------------------------------------------
-def _vectors(df: Any, limit: int) -> np.ndarray:
-    if not limit:
-        for s in range(4):
+def _vectors(df: Any, limit: int, of: int) -> np.ndarray:
+    for s in range(0 if limit else of):
+        if not os.path.exists(os.path.join(OUT, f"embed-{s}", "shard.json")):
             receive(f"embed-{s}")
     files = sorted(os.path.join(r, f) for r, _, fs in os.walk(OUT) for f in fs if f.startswith("vec-"))
     files = list({os.path.basename(f): f for f in files}.values())
@@ -203,7 +208,7 @@ def _vectors(df: Any, limit: int) -> np.ndarray:
     return v / np.linalg.norm(v, axis=1, keepdims=True)
 
 
-def analyze(limit: int, areas: int) -> None:
+def analyze(limit: int, areas: int, of: int) -> None:
     from scholargrid.acronyms import mine
     from scholargrid.bm25 import BM25Index
     from scholargrid.communities import find_areas, knn
@@ -217,7 +222,7 @@ def analyze(limit: int, areas: int) -> None:
     out = os.path.join(OUT, "analysis")
     os.makedirs(out, exist_ok=True)
     df = papers(limit)
-    x = _vectors(df, limit)
+    x = _vectors(df, limit, of)
     times: Dict[str, float] = {}
 
     def done(name: str) -> bool:
@@ -389,8 +394,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("job", choices=["fetch", "bench", "finetune", "embed", "analyze", "publish", "receive"])
     ap.add_argument("--shard", type=int, default=0)
-    ap.add_argument("--of", type=int, default=4)
-    ap.add_argument("--runtime", default="torch")
+    ap.add_argument("--of", type=int, default=1, help="split the embedding over this many machines")
+    ap.add_argument("--runtime", default="bf16", help="torch | bf16 (3x faster here, cosine above 0.9999)")
     ap.add_argument("--model", default="", help="another model folder (a fine-tuned one)")
     ap.add_argument("--limit", type=int, default=0, help="use an even sample of this many papers (trial run)")
     ap.add_argument("--n", type=int, default=512, help="bench: papers; finetune: training pairs")
@@ -408,7 +413,7 @@ def main() -> None:
     elif a.job == "embed":
         embed(a.shard, a.of, a.runtime, a.limit, a.model)
     elif a.job == "analyze":
-        analyze(a.limit, a.areas)
+        analyze(a.limit, a.areas, a.of)
     elif a.job == "publish":
         publish(a.name)
     else:

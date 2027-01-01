@@ -11,7 +11,7 @@ from ..llm.prompts import Prompt, register
 
 def _clip(v: Any, n: int) -> str:
     s = " ".join(str(v or "").split())
-    return s if len(s) <= n else s[: n - 1].rstrip() + "…"
+    return s if len(s) <= n else (s[: n - 1].rsplit(" ", 1)[0] or s[: n - 1]).rstrip(" ,;:") + "…"
 
 
 def _clip_list(v: Any, n_items: int = 5, n_chars: int = 200) -> List[str]:

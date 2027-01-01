@@ -3,21 +3,30 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { MonthlyBars } from "@/components/charts";
 import { Container } from "@/components/shell";
 import { Callout, ErrorState, ListSkeleton, PageHeader, SectionTitle } from "@/components/ui";
 import { api } from "@/lib/api";
-import { fmtInt } from "@/lib/format";
+import { fmtInt, plural } from "@/lib/format";
 import type { AreaSummary, Trends } from "@/lib/types";
 
 const ORDER = ["Emerging", "Hot & competitive", "Niche", "Mature"];
 
 function OpportunityChart({ areas, onOpen }: { areas: AreaSummary[]; onOpen: (id: number) => void }) {
   const [hover, setHover] = useState<AreaSummary | null>(null);
-  const W = 900;
-  const H = 520;
-  const pad = { l: 56, r: 20, t: 40, b: 92 };
+  // Phones get a smaller canvas with shorter labels, so the text stays readable.
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 639px)");
+    const apply = () => setNarrow(mq.matches);
+    apply();
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, []);
+  const W = narrow ? 350 : 900;
+  const H = narrow ? 430 : 520;
+  const pad = narrow ? { l: 40, r: 8, t: 34, b: 80 } : { l: 56, r: 20, t: 40, b: 92 };
   const strip = 62; // band for areas without a reliable growth signal
   const reliable = areas.filter((a) => a.reliable && a.growth != null);
   const gs = reliable.map((a) => a.growth as number);
@@ -27,7 +36,7 @@ function OpportunityChart({ areas, onOpen }: { areas: AreaSummary[]; onOpen: (id
   const x = (c: number) => pad.l + c * (W - pad.l - pad.r);
   const y = (g: number) => pad.t + (1 - (g - lo) / (hi - lo)) * (plotB - pad.t);
   const maxSize = Math.max(...areas.map((a) => a.size), 1);
-  const r = (s: number) => 4 + Math.sqrt(s / maxSize) * 14;
+  const r = (s: number) => 4 + Math.sqrt(s / maxSize) * (narrow ? 9 : 14);
   const ticks = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3].filter((t) => t >= lo && t <= hi);
 
   return (
@@ -40,8 +49,8 @@ function OpportunityChart({ areas, onOpen }: { areas: AreaSummary[]; onOpen: (id
           </g>
         ))}
         <line x1={x(0.5)} x2={x(0.5)} y1={pad.t} y2={plotB} stroke="var(--line-strong)" strokeDasharray="3 4" />
-        <text x={x(0.25)} y={pad.t - 16} fontSize="13" fill="var(--muted)" textAnchor="middle">Emerging: growing, not crowded</text>
-        <text x={x(0.75)} y={pad.t - 16} fontSize="13" fill="var(--muted)" textAnchor="middle">Hot &amp; competitive: growing and crowded</text>
+        <text x={x(0.25)} y={pad.t - 16} fontSize="13" fill="var(--muted)" textAnchor="middle">{narrow ? "Emerging" : "Emerging: growing, not crowded"}</text>
+        <text x={x(0.75)} y={pad.t - 16} fontSize="13" fill="var(--muted)" textAnchor="middle">{narrow ? "Hot & competitive" : "Hot & competitive: growing and crowded"}</text>
         <text x={x(0.25)} y={plotB + 18} fontSize="13" fill="var(--muted)" textAnchor="middle">Niche</text>
         <text x={x(0.75)} y={plotB + 18} fontSize="13" fill="var(--muted)" textAnchor="middle">Mature</text>
         {[0, 0.5, 1].map((c) => (
@@ -76,16 +85,16 @@ function OpportunityChart({ areas, onOpen }: { areas: AreaSummary[]; onOpen: (id
           );
         })}
         <text x={(pad.l + W - pad.r) / 2} y={H - 18} textAnchor="middle" fontSize="13" fill="var(--muted)">
-          Crowdedness: share of areas with fewer papers in the last 12 months
+          {narrow ? "Crowdedness" : "Crowdedness: share of areas with fewer papers in the last 12 months"}
         </text>
-        <text x={14} y={(pad.t + plotB) / 2} fontSize="13" fill="var(--muted)" transform={`rotate(-90 14 ${(pad.t + plotB) / 2})`} textAnchor="middle">
+        {narrow ? null : <text x={14} y={(pad.t + plotB) / 2} fontSize="13" fill="var(--muted)" transform={`rotate(-90 14 ${(pad.t + plotB) / 2})`} textAnchor="middle">
           Growth relative to all CS
-        </text>
+        </text>}
       </svg>
       {hover ? (
         <div className="pointer-events-none absolute right-3 top-3 w-72 rounded-[10px] border border-line bg-surface px-4 py-3 text-sm shadow-[0_12px_30px_-14px_rgba(19,32,44,.45)]">
           <p className="font-semibold text-ink">{hover.name}</p>
-          <p className="mt-1 text-ink-2">{fmtInt(hover.size)} papers, {fmtInt(hover.recent_papers)} in the last 12 months</p>
+          <p className="mt-1 text-ink-2">{plural(hover.size, "paper")}, {fmtInt(hover.recent_papers)} in the last 12 months</p>
           <p className="text-ink-2">
             {hover.reliable && hover.growth != null
               ? `${hover.growth.toFixed(2)}× the CS rate${hover.growth_ci ? ` (${hover.growth_ci[0].toFixed(2)}–${hover.growth_ci[1].toFixed(2)})` : ""}`

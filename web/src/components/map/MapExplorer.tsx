@@ -50,20 +50,21 @@ function Row({ active, onEnter, onLeave, onClick, children }: {
 
 function LayerSwitches({ on, counts, onToggle }: { on: Record<Layer, boolean>; counts: Record<Layer, number>; onToggle: (l: Layer) => void }) {
   return (
-    <fieldset className="flex flex-wrap gap-1.5">
+    <fieldset className="flex flex-wrap gap-0.5 sm:gap-1.5">
       <legend className="sr-only">Links to show</legend>
       {LAYERS.map((l) => {
         const none = counts[l.id] === 0;
         return (
           <button key={l.id} type="button" aria-pressed={on[l.id] && !none} disabled={none} onClick={() => onToggle(l.id)}
                   title={none ? "No links of this kind here" : l.help}
-                  className={clsx("inline-flex h-8 items-center gap-2 rounded-[7px] border px-2.5 text-[0.8125rem] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                  className={clsx("inline-flex h-8 items-center gap-1.5 rounded-[7px] border px-1.5 text-[0.8125rem] sm:gap-2 sm:px-2.5 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
                     on[l.id] && !none ? "border-line-strong bg-surface text-ink" : "border-transparent bg-surface/70 text-muted hover:text-ink")}>
-            <svg width="22" height="10" aria-hidden className={on[l.id] && !none ? "" : "opacity-40"}>
+            <svg width="22" height="10" aria-hidden className={clsx("max-sm:w-4", on[l.id] && !none ? "" : "opacity-40")}>
               <line x1="1" y1="5" x2={l.id === "cites" ? 18 : 21} y2="5" stroke={l.color} strokeWidth="2.2" strokeDasharray={l.dash} />
               {l.id === "cites" ? <path d="M14 1l5 4-5 4" fill="none" stroke={l.color} strokeWidth="2" /> : null}
             </svg>
-            {l.label}
+            <span className="sm:hidden">{l.short ?? l.label}</span>
+            <span className="hidden sm:inline">{l.label}</span>
           </button>
         );
       })}
@@ -289,7 +290,7 @@ export function MapExplorer({ topicKey, topicName, initial, className }: {
                       onOpenPaper={openPaper} zoomCmd={zoomCmd} reducedMotion={reduced} />
           )}
           {current.data ? (
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3">
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-1.5 p-2 sm:gap-2 sm:p-3">
               <div className="pointer-events-auto rounded-[10px] border border-line bg-paper/90 p-1 backdrop-blur">
                 <LayerSwitches on={layers} counts={counts} onToggle={(l) => setLayers((s) => ({ ...s, [l]: !s[l] }))} />
               </div>
@@ -379,7 +380,7 @@ export function MapExplorer({ topicKey, topicName, initial, className }: {
                 <h3 className="mt-5 text-sm font-semibold text-ink">Most cited here</h3>
                 <ol className="mt-1">
                   {[...dots].sort((a, b) => b.ci - a.ci).slice(0, 40).map((d) => (
-                    <Row key={d.id} {...hoverPaper(d.id)}><PaperLine title={d.title} meta={`${d.year}${d.ci ? `, ${fmtInt(d.ci)} citations` : ""}`} /></Row>
+                    <Row key={d.id} {...hoverPaper(d.id)}><PaperLine title={d.title} meta={`${d.year}${d.ci ? `, ${plural(d.ci, "citation")}` : ""}`} /></Row>
                   ))}
                 </ol>
               </AreaPanel>
@@ -398,7 +399,7 @@ export function MapExplorer({ topicKey, topicName, initial, className }: {
                     </summary>
                     <ol className="mt-1">
                       {(topicQ.data?.papers ?? []).filter((p) => p.g === g.id).sort((a, b) => b.ci - a.ci).slice(0, 25).map((p) => (
-                        <Row key={p.id} {...hoverPaper(p.id)}><PaperLine title={p.t} meta={`${p.d.slice(0, 4)}${p.ci ? `, ${fmtInt(p.ci)} citations` : ""}`} /></Row>
+                        <Row key={p.id} {...hoverPaper(p.id)}><PaperLine title={p.t} meta={`${p.d.slice(0, 4)}${p.ci ? `, ${plural(p.ci, "citation")}` : ""}`} /></Row>
                       ))}
                     </ol>
                   </details>
@@ -416,7 +417,7 @@ export function MapExplorer({ topicKey, topicName, initial, className }: {
                     <h2 className="serif mt-1.5 text-[1.3125rem] leading-snug text-ink">{detail.data.title}</h2>
                     <p className="mt-1 text-sm text-muted">
                       {shortAuthors(detail.data.authors)}, {fmtDate(detail.data.date)}
-                      {detail.data.cited_by_count ? `, ${fmtInt(detail.data.cited_by_count)} citations` : ""}
+                      {detail.data.cited_by_count ? `, ${plural(detail.data.cited_by_count, "citation")}` : ""}
                     </p>
                     <div className="mt-3 flex flex-wrap gap-2">
                       <Link href={paperHref(detail.data.paper_id)} className="inline-flex h-8 items-center rounded-[7px] bg-pen px-3 text-sm font-medium text-on-pen hover:bg-pen-hover">Open paper</Link>
@@ -454,7 +455,7 @@ function AreaPanel({ name, color, id, total, shown, children }: { name: string; 
       <h2 className="serif mt-1 text-[1.375rem] leading-snug text-ink">{name}</h2>
       {total ? (
         <p className="mt-1 text-sm text-muted">
-          {total > shown ? `Showing ${fmtInt(shown)} of ${fmtInt(total)} papers: the most cited and the newest.` : plural(total, "paper")} Select a paper to see what it builds on.
+          {total > shown ? `Showing ${fmtInt(shown)} of ${plural(total, "paper")}: the most cited and the newest.` : plural(total, "paper")} Select a paper to see what it builds on.
         </p>
       ) : null}
       <Link href={`/areas/${id}`} className="mt-2 inline-block text-sm font-medium text-pen underline underline-offset-2">Trends and open problems in this area</Link>
@@ -485,7 +486,7 @@ function Relations({ data, colorOf, row }: {
             <ol className="mt-1">
               {items.map(([i, v]) => {
                 const p = data.papers[i];
-                return <Row key={p.id} {...row(p.id)}><PaperLine title={p.t} color={colorOf(p.c)} meta={`${p.d.slice(0, 4)}, ${rel === "shared" || rel === "similar" ? relationText(rel, v) : `${fmtInt(p.ci)} citations`}`} /></Row>;
+                return <Row key={p.id} {...row(p.id)}><PaperLine title={p.t} color={colorOf(p.c)} meta={`${p.d.slice(0, 4)}, ${rel === "shared" || rel === "similar" ? relationText(rel, v) : `${plural(p.ci, "citation")}`}`} /></Row>;
               })}
             </ol>
           </section>

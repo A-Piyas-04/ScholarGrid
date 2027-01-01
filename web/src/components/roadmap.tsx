@@ -80,13 +80,11 @@ function Stage({ stage, n, last, done, onDone, sub, topic, onOpen }: {
             </p>
             <h3 id={`${stage.id}-t`} className="serif text-[1.5rem] leading-tight text-ink md:text-[1.75rem]">{stage.title}</h3>
           </div>
-          {stage.kind !== "problems" ? (
-            <button type="button" aria-pressed={done} onClick={onDone}
-                    className={clsx("inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[7px] border px-3 text-sm font-medium",
-                      done ? "border-verd/40 bg-verd-soft text-verd" : "border-line-strong bg-surface text-ink-2 hover:border-verd hover:text-verd")}>
-              <Check className="size-4" aria-hidden /> {done ? "Done" : "Mark as done"}
-            </button>
-          ) : null}
+          <button type="button" aria-pressed={done} onClick={onDone}
+                  className={clsx("inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[7px] border px-3 text-sm font-medium",
+                    done ? "border-verd/40 bg-verd-soft text-verd" : "border-line-strong bg-surface text-ink-2 hover:border-verd hover:text-verd")}>
+            <Check className="size-4" aria-hidden /> {done ? "Done" : "Mark as done"}
+          </button>
         </div>
         {stage.purpose ? <p className="mt-2 max-w-[68ch] text-[1.0625rem] leading-relaxed text-ink-2">{stage.purpose}</p> : null}
         {stage.builds_on.length ? (
@@ -142,7 +140,7 @@ function Stage({ stage, n, last, done, onDone, sub, topic, onOpen }: {
 export function RoadmapView({ road, ws, onOpen }: { road: Roadmap; ws: Workspace; onOpen: (tab: "papers" | "problems", subtopic?: number) => void }) {
   const [done, setDone] = useLocalStorage<string[]>(`sg-road:${road.query.toLowerCase()}`, []);
   // Sub-topics get new numbers when a topic is rebuilt, so progress is remembered by title.
-  const steps = road.stages.filter((s) => s.kind !== "problems");
+  const steps = road.stages;
   const isDone = (s: RoadmapStage) => done.includes(s.title);
   const nDone = steps.filter(isDone).length;
   const next = steps.find((s) => !isDone(s));

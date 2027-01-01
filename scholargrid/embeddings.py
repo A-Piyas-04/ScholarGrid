@@ -113,7 +113,10 @@ class Embedder:
         if self.local_model:
             self._model = SentenceTransformer(self.local_model, device=device, local_files_only=True)
         else:
-            self._model = SentenceTransformer(self.model_name, revision=self.revision, device=device)
+            try:                                     # the copy on disk first, so a normal start needs no network
+                self._model = SentenceTransformer(self.model_name, revision=self.revision, device=device, local_files_only=True)
+            except (OSError, ValueError):
+                self._model = SentenceTransformer(self.model_name, revision=self.revision, device=device)
         if self.max_seq_length:
             self._model.max_seq_length = int(self.max_seq_length)
 

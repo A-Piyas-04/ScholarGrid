@@ -9,7 +9,7 @@ import { useState } from "react";
 import { Container } from "@/components/shell";
 import { Button } from "@/components/ui";
 import { api } from "@/lib/api";
-import { ago, fmtDate, fmtInt, topicHref } from "@/lib/format";
+import { ago, fmtDate, fmtInt, topicHref, plural } from "@/lib/format";
 import { useStatus } from "@/lib/hooks";
 import { useProject } from "@/lib/project";
 import type { RecentTopic } from "@/lib/types";
@@ -99,7 +99,7 @@ export default function Home() {
                 go(text);
               }}
             >
-              <div role="tablist" aria-label="What to do" className="flex flex-wrap gap-1 px-1 pt-1">
+              <div role="tablist" aria-label="What to do" className="flex flex-wrap gap-0.5 pt-1 sm:gap-1 sm:px-1">
                 {MODES.map((x) => (
                   <button
                     key={x.id}
@@ -108,7 +108,7 @@ export default function Home() {
                     aria-selected={mode === x.id}
                     onClick={() => setMode(x.id)}
                     className={clsx(
-                      "rounded-[7px] px-3 py-1.5 text-sm font-semibold transition-colors",
+                      "rounded-[7px] px-2 py-1.5 text-[0.8125rem] font-semibold transition-colors sm:px-3 sm:text-sm",
                       mode === x.id ? "bg-ink text-paper" : "text-muted hover:bg-surface-2 hover:text-ink",
                     )}
                   >
@@ -175,7 +175,7 @@ export default function Home() {
               {fmtDate(r.date_from)} to {fmtDate(r.date_to)}, grouped into {r.n_areas} research areas
               {r.n_extracted ? (
                 <>
-                  , with open problems read from the full text of {fmtInt(r.n_extracted)} papers
+                  , with open problems read from the full text of {plural(r.n_extracted, "paper")}
                 </>
               ) : null}
               .{" "}
@@ -217,7 +217,7 @@ export default function Home() {
                     <Link href={`/projects/${p.id}`} className="flex items-baseline justify-between gap-4 py-3 hover:text-pen">
                       <span className="text-ink-2">{p.title}</span>
                       <span className="shrink-0 text-sm text-faint tabular">
-                        {p.counts.papers} papers, {p.counts.gaps} problems
+                        {`${plural(p.counts.papers, "paper")}, ${plural(p.counts.gaps, "problem")}`}
                       </span>
                     </Link>
                   </li>

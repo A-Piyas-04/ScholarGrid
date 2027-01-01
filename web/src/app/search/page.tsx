@@ -10,7 +10,7 @@ import { PaperRow } from "@/components/paper";
 import { Container } from "@/components/shell";
 import { Button, EmptyState, ErrorState, Input, Label, ListSkeleton, Select } from "@/components/ui";
 import { api } from "@/lib/api";
-import { fmtInt, topicHref } from "@/lib/format";
+import { fmtInt, topicHref, plural } from "@/lib/format";
 import { useStatus } from "@/lib/hooks";
 import type { SearchResult } from "@/lib/types";
 
@@ -90,7 +90,7 @@ function SearchPage() {
   return (
     <Container>
       <form
-        className="flex flex-col gap-2 sm:flex-row"
+        className="flex flex-wrap gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           if (text.trim()) setParam({ q: text.trim() });
@@ -99,7 +99,7 @@ function SearchPage() {
         <label htmlFor="q" className="sr-only">
           Search papers
         </label>
-        <div className="relative flex-1">
+        <div className="relative flex-1 max-sm:basis-full">
           <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-faint" aria-hidden />
           <Input
             id="q"
@@ -111,10 +111,10 @@ function SearchPage() {
             autoFocus={!q}
           />
         </div>
-        <Button type="submit" variant="primary" size="lg" disabled={!text.trim()}>
+        <Button type="submit" variant="primary" size="lg" className="max-sm:flex-1" disabled={!text.trim()}>
           Search
         </Button>
-        <Button type="button" size="lg" onClick={() => setShowFilters((s) => !s)} aria-expanded={showFilters}>
+        <Button type="button" size="lg" className="max-sm:flex-1" onClick={() => setShowFilters((s) => !s)} aria-expanded={showFilters}>
           <SlidersHorizontal className="size-4" aria-hidden /> Filters
         </Button>
       </form>
@@ -178,14 +178,14 @@ function SearchPage() {
           <div className={clsx("min-w-0", res.isFetching && "opacity-60 transition-opacity")}>
             <div className="flex flex-wrap items-baseline justify-between gap-3">
               <h1 className="serif text-[1.75rem] leading-tight text-ink">
-                {fmtInt(data.results.length)} papers for “{data.query}”
+                {plural(data.results.length, "paper")} for “{data.query}”
               </h1>
               <Link href={topicHref(data.query)} className="text-[0.9375rem] font-medium text-pen underline underline-offset-4">
                 Map this as a topic instead
               </Link>
             </div>
             <p className="mt-1 text-sm text-muted">
-              Best matches out of {fmtInt(data.n_searched)} papers.{" "}
+              Best matches out of {plural(data.n_searched, "paper")}.{" "}
               {data.expansion.length ? <>Also searched for {data.expansion.map((e) => `“${e}”`).join(", ")}. </> : null}
               {data.degraded ? "Search by meaning is unavailable, so these are keyword matches. " : null}
             </p>

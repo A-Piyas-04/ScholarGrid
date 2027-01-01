@@ -7,11 +7,12 @@ pyyaml>=6.0
 requests>=2.33
 pydantic>=2.7,<3
 joblib>=1.4
-sentence-transformers>=3.0
-datasets>=2.19
+# Versions that worked together on the cloud machine (Python 3.13). The model folder needs sentence-transformers 6.
+torch==2.16.0
+transformers==5.27.1
+sentence-transformers==6.3.0
+datasets==5.2.0
 accelerate>=1.0
-optimum[onnxruntime]
-optimum-intel[openvino]
 faiss-cpu>=1.8
 igraph>=0.11
 umap-learn>=0.5

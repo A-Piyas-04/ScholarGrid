@@ -9,6 +9,7 @@
  * Shapes are drawn in world coordinates under one pan/zoom transform; all text is placed in screen space so it stays
  * crisp, never scales, and never runs off the edge.
  */
+import { plural } from "@/lib/format";
 import { memo, useEffect, useMemo, useRef } from "react";
 import {
   type Bubble,
@@ -93,6 +94,9 @@ function arrow(x1: number, y1: number, x2: number, y2: number, r: number, size: 
   return `M${bx - uy * w} ${by + ux * w}L${tx} ${ty}L${bx + uy * w} ${by - ux * w}`;
 }
 
+/** Height kept free at the bottom for the layer switches. */
+const LEGEND_H = 44;
+
 export default function AtlasMap(props: Props) {
   const { level, bubbles, dots, links, groups, layers, ego, egoRoot, hover, onHover, searchCounts, searchIds } = props;
   const flat = level.kind === "area" || level.kind === "topic"; // levels that draw papers as dots
@@ -120,15 +124,16 @@ export default function AtlasMap(props: Props) {
     const ys = ego.nodes.map((e) => e.y);
     if (width < 640) return [-30, -40, 360, Math.max(...ys) + 24];
     // Leave room for the titles on both sides.
-    return [-560, Math.min(...ys, -60) - 60, 560, Math.max(...ys, 60) + 50];
+    const has = (side: "left" | "right") => ego.nodes.some((e) => e.side === side);
+    return [has("left") ? -560 : -150, Math.min(...ys, -60) - 60, has("right") ? 560 : 150, Math.max(...ys, 60) + 50];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [level.kind, bubbles, dots, groups, ego, width < 640]);
   const levelKey = level.kind === "areas" ? "areas" : level.kind === "topic" ? `topic:${level.key}` : `${level.kind}:${level.id}`;
   const fitRef = useRef(1);
+  const pad = level.kind === "area" && width > 640 ? 70 : width > 640 ? 36 : level.kind === "topic" ? 44 : 18;
   useEffect(() => {
     if (!contentBox || !width || !height) return;
-    const pad = level.kind === "area" && width > 640 ? 70 : width > 640 ? 40 : 18;
-    const target = fitTransform(contentBox, width, height, pad);
+    const target = fitTransform(contentBox, width, height, pad, LEGEND_H);
     fitRef.current = target.k;
     setLimits(target.k * 0.4, target.k * 10);
     animateTo(target);
@@ -138,7 +143,7 @@ export default function AtlasMap(props: Props) {
   useEffect(() => {
     const c = props.zoomCmd;
     if (!c || !width) return;
-    if (c.kind === "fit" && contentBox) animateTo(fitTransform(contentBox, width, height, level.kind === "area" && width > 640 ? 70 : width > 640 ? 40 : 18));
+    if (c.kind === "fit" && contentBox) animateTo(fitTransform(contentBox, width, height, pad, LEGEND_H));
     else zoomAt(c.kind === "in" ? 1.5 : 1 / 1.5, width / 2, height / 2, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.zoomCmd]);
@@ -288,7 +293,9 @@ export default function AtlasMap(props: Props) {
       .map((d) => ({ key: d.id, sx: sx(d.x), sy: sy(d.y), r: d.r, text: truncate(d.title, 58), force: d.id === hoverPaper }));
     const zoomed = t.k / (fitRef.current || 1);
     const room = width > 640 ? 1 : 0.5;
-    const max = Math.round(Math.min(40, 12 * Math.max(1, zoomed)) * room);
+    // Sub-topics sit close together, so paper titles wait until someone zooms in, points or searches.
+    const quiet = level.kind === "topic" && zoomed < 1.6 && !searchIds;
+    const max = quiet ? (hoverPaper ? 1 : 0) : Math.round(Math.min(40, 12 * Math.max(1, zoomed)) * room);
     // Sub-topic names come first; paper titles may not cover them.
     const placed: LabelBox[] = groups.map((g) => {
       const w = textWidth(g.name, 15, true) / 2 + 4;
@@ -322,20 +329,20 @@ export default function AtlasMap(props: Props) {
       if (!b) return null;
       const n = searchCounts?.get(b.id);
       return { x: sx(b.x), y: sy(b.y) - b.r * t.k, title: b.name,
-               meta: `${b.size.toLocaleString("en-US")} papers${n ? `, ${n} search matches` : ""}. Select to open.` };
+               meta: `${plural(b.size, "paper")}${n ? `, ${n} search matches` : ""}. Select to open.` };
     }
     if (hover.kind === "paper") {
       if (flat) {
         const d = dotById.get(hover.id);
         if (!d) return null;
         return { x: sx(d.x), y: sy(d.y) - d.r, title: d.title,
-                 meta: `${d.authors ? `${d.authors}, ` : ""}${d.year}${d.ci ? `, ${d.ci.toLocaleString("en-US")} citations` : ""}. Select to see what it builds on.` };
+                 meta: `${d.authors ? `${d.authors}, ` : ""}${d.year}${d.ci ? `, ${plural(d.ci, "citation")}` : ""}. Select to see what it builds on.` };
       }
       if (level.kind === "paper") {
         const n = ego.nodes.find((x) => x.id === hover.id);
         if (!n) return null;
         return { x: sx(n.x), y: sy(n.y) - n.r, title: n.title,
-                 meta: `${n.year}${n.ci ? `, ${n.ci.toLocaleString("en-US")} citations` : ""}; ${relationText(n.relation, n.value)}${
+                 meta: `${n.year}${n.ci ? `, ${plural(n.ci, "citation")}` : ""}; ${relationText(n.relation, n.value)}${
                    n.also.map((r) => `; ${r === "similar" || r === "shared" ? `also ${RELATION_TITLE[r].toLowerCase()}` : "also linked by citation"}`).join("")}. Select to move to it.` };
       }
     }

@@ -13,7 +13,7 @@ import { RoadmapView } from "@/components/roadmap";
 import { Container } from "@/components/shell";
 import { Button, Callout, EmptyState, ErrorState, JobProgress, LinkButton, ListSkeleton, Select, Tag } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { fmtDate, fmtInt, paperHref, plural } from "@/lib/format";
+import { fmtDate, paperHref, plural } from "@/lib/format";
 import { useBuild } from "@/lib/hooks";
 import { useProject, useToast } from "@/lib/project";
 import type { GapCard, GapsResult, Job, JobStarted, Roadmap, Workspace, WsPaper } from "@/lib/types";
@@ -64,7 +64,7 @@ function WsPaperRow({ p, topic, terms }: { p: WsPaper; topic: string; terms?: st
         )}
         <p className="mt-0.5 flex flex-wrap gap-x-3 text-sm text-muted">
           <span>{fmtDate(p.date)}</span>
-          {p.cited_by_count ? <span className="tabular">{fmtInt(p.cited_by_count)} citations</span> : null}
+          {p.cited_by_count ? <span className="tabular">{plural(p.cited_by_count, "citation")}</span> : null}
         </p>
         {p.abstract ? (
           <p className="mt-1.5 max-w-[78ch] text-[0.9375rem] leading-relaxed text-ink-2">
@@ -428,6 +428,7 @@ function TopicView({ query }: { query: string }) {
         {TABS.map((t, i) => (
           <button
             key={t.id}
+            ref={tab === t.id ? revealTab : undefined}
             role="tab"
             aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
@@ -474,6 +475,12 @@ function TopicPage() {
       )}
     </Container>
   );
+}
+
+/** On a phone the step tabs scroll sideways; keep the open one in sight. */
+function revealTab(el: HTMLButtonElement | null) {
+  const bar = el?.parentElement;
+  if (el && bar) bar.scrollLeft = el.offsetLeft - (bar.clientWidth - el.offsetWidth) / 2;
 }
 
 export default function Page() {

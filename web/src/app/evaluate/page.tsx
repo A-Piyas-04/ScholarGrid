@@ -40,7 +40,7 @@ export default function EvaluatePage() {
     <Container>
       <PageHeader
         title="Judge search results"
-        lead="Real relevance labels make the search quality score honest, and they are what the model experiments (Kaggle notebooks) are measured against."
+        lead="Say which results really fit each question. Your marks make the search quality score honest and decide which search model is used."
       />
       <div className="grid gap-10 lg:grid-cols-[19rem_1fr]">
         <aside className="lg:sticky lg:top-24 lg:self-start">

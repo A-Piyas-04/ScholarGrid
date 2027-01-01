@@ -11,7 +11,7 @@ import { PlanExports, PlanView } from "@/components/plan";
 import { Container } from "@/components/shell";
 import { Button, EmptyState, ErrorState, Input, ListSkeleton, Select, Tag, Textarea } from "@/components/ui";
 import { api, ApiError, downloadText } from "@/lib/api";
-import { ago, fmtDate, fmtInt, paperHref, topicHref } from "@/lib/format";
+import { ago, fmtDate, paperHref, topicHref, plural } from "@/lib/format";
 import { useProject, useToast } from "@/lib/project";
 import type { GapCard, PlanDocument, ProjectDetail, ProjectGap, ProjectPaper, TextOut } from "@/lib/types";
 
@@ -57,7 +57,7 @@ function PaperItem({ pid, p }: { pid: string; p: ProjectPaper }) {
           )}
           <p className="mt-0.5 flex flex-wrap gap-x-3 text-sm text-muted">
             {payload.date ? <span>{fmtDate(payload.date)}</span> : p.year ? <span>{p.year}</span> : null}
-            {payload.cited_by_count ? <span className="tabular">{fmtInt(payload.cited_by_count)} citations</span> : null}
+            {payload.cited_by_count ? <span className="tabular">{plural(payload.cited_by_count, "citation")}</span> : null}
             <span>saved {ago(p.added_at)}</span>
           </p>
           {p.tags.length && !editing ? (

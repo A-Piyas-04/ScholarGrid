@@ -341,10 +341,10 @@ export function twoLines(name: string): string[] {
 
 /** Fit a world bounding box into the viewport with padding. */
 export function fitTransform(bbox: [number, number, number, number], width: number, height: number,
-  pad = 48): Transform {
+  pad = 48, bottom = 0): Transform {
   const [x0, y0, x1, y1] = bbox;
   const bw = Math.max(1, x1 - x0);
   const bh = Math.max(1, y1 - y0);
-  const k = Math.max(0.05, Math.min((width - 2 * pad) / bw, (height - 2 * pad) / bh, 6));
-  return { k, x: width / 2 - ((x0 + x1) / 2) * k, y: height / 2 - ((y0 + y1) / 2) * k };
+  const k = Math.max(0.05, Math.min((width - 2 * pad) / bw, (height - 2 * pad - bottom) / bh, 6));
+  return { k, x: width / 2 - ((x0 + x1) / 2) * k, y: (height - bottom) / 2 - ((y0 + y1) / 2) * k };
 }

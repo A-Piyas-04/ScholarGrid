@@ -8,7 +8,7 @@ import { useRef, useState } from "react";
 import { Container } from "@/components/shell";
 import { Button, Callout, EmptyState, Input, PageHeader, Tag } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { ago, topicHref } from "@/lib/format";
+import { ago, topicHref, plural } from "@/lib/format";
 import { useProject, useToast } from "@/lib/project";
 import type { ProjectSummary } from "@/lib/types";
 
@@ -93,7 +93,7 @@ export default function ProjectsPage() {
                   {p.title}
                 </Link>
                 <p className="mt-1 flex flex-wrap gap-x-4 text-sm text-muted">
-                  <span className="tabular">{p.counts.papers} papers</span>
+                  <span className="tabular">{plural(p.counts.papers, "paper")}</span>
                   <span className="tabular">{p.counts.gaps} open problems</span>
                   <span className="tabular">{p.counts.plans} plans</span>
                   <span className="tabular">{p.counts.notes} notes</span>

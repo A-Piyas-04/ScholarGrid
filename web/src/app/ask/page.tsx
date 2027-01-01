@@ -8,7 +8,7 @@ import { Suspense, useEffect, useState } from "react";
 import { Container } from "@/components/shell";
 import { Button, Callout, ErrorState, JobProgress, Tag, Textarea } from "@/components/ui";
 import { api, downloadText } from "@/lib/api";
-import { fmtInt, paperHref } from "@/lib/format";
+import { paperHref, plural } from "@/lib/format";
 import { useBuild, useStatus } from "@/lib/hooks";
 import { useProject, useToast } from "@/lib/project";
 import type { Brief, BriefPoint, JobStarted } from "@/lib/types";
@@ -159,7 +159,7 @@ function BriefView({ brief }: { brief: Brief }) {
               )}
               <p className="mt-0.5 text-xs text-muted">
                 {e.year ?? "n.d."}
-                {e.cited_by_count ? `, ${fmtInt(e.cited_by_count)} citations` : ""}
+                {e.cited_by_count ? `, ${plural(e.cited_by_count, "citation")}` : ""}
                 {!e.in_collection ? ", outside the collection" : ""}
               </p>
               {e.problems.length ? (

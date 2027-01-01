@@ -9,7 +9,7 @@ import { SavePaperButton } from "@/components/paper";
 import { Container } from "@/components/shell";
 import { Button, Callout, ErrorState, ListSkeleton, Skeleton, Tag } from "@/components/ui";
 import { api } from "@/lib/api";
-import { fmtDate, fmtInt, paperHref, shortAuthors, topicHref } from "@/lib/format";
+import { fmtDate, fmtInt, paperHref, shortAuthors, topicHref, plural } from "@/lib/format";
 import { useToast } from "@/lib/project";
 import type { PaperDetail, SimilarResult, TextOut } from "@/lib/types";
 
@@ -88,7 +88,7 @@ function PaperView({ id }: { id: string }) {
         <p className="mt-1 flex flex-wrap gap-x-4 text-[0.9375rem] text-muted">
           {p.date ? <span>{fmtDate(p.date)}</span> : null}
           {p.venue ? <span className="italic">{p.venue}</span> : null}
-          {p.cited_by_count ? <span className="tabular">{fmtInt(p.cited_by_count)} citations</span> : null}
+          {p.cited_by_count ? <span className="tabular">{plural(p.cited_by_count, "citation")}</span> : null}
           {p.reference_count ? <span className="tabular">{fmtInt(p.reference_count)} references</span> : null}
         </p>
 
@@ -236,7 +236,7 @@ function PaperView({ id }: { id: string }) {
                   </Link>
                   <span className="text-xs text-faint">
                     {s.date.slice(0, 4)}
-                    {s.cited_by_count ? `, ${fmtInt(s.cited_by_count)} citations` : ""}
+                    {s.cited_by_count ? `, ${plural(s.cited_by_count, "citation")}` : ""}
                     {!s.in_collection ? ", outside the collection" : ""}
                   </span>
                 </li>

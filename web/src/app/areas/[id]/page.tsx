@@ -11,7 +11,7 @@ import { ReadingPath } from "@/components/reading";
 import { Container } from "@/components/shell";
 import { Button, Callout, ErrorState, ListSkeleton, SectionTitle, Select, Tag } from "@/components/ui";
 import { api } from "@/lib/api";
-import { fmtInt, topicHref } from "@/lib/format";
+import { fmtInt, topicHref, plural } from "@/lib/format";
 import type { AreaDetail, AreaPapers } from "@/lib/types";
 
 export default function AreaPage() {
@@ -39,7 +39,7 @@ export default function AreaPage() {
         <h1 className="serif mt-1 text-[2.5rem] leading-tight text-ink">{d.name}</h1>
         <p className="mt-2 max-w-[70ch] text-[1.0625rem] text-muted">Main terms: {d.keywords.join(", ")}.</p>
         <div className="mt-4 flex flex-wrap gap-1.5">
-          <Tag tone="plain">{fmtInt(d.size)} papers</Tag>
+          <Tag tone="plain">{plural(d.size, "paper")}</Tag>
           {d.quadrant ? <Tag tone="pen">{d.quadrant}</Tag> : null}
           {Object.entries(d.top_categories).slice(0, 4).map(([c, n]) => (
             <Tag key={c} tone="outline">{c} ({fmtInt(n)})</Tag>
