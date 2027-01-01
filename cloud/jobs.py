@@ -28,7 +28,7 @@ import numpy as np
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
-SLUG = os.environ.get("SG_SLUG", "A-Piyas-04/PaperPorteHobe")
+SLUG = os.environ.get("SG_SLUG", "A-Piyas-04/ScholarGrid")
 TAG = os.environ.get("SG_INPUT_TAG", "collection-inputs-1")
 WORK = os.environ.get("SG_WORK", os.path.join(os.path.expanduser("~"), "sg-work"))
 IN, OUT = os.path.join(WORK, "in"), os.path.join(WORK, "out")
@@ -394,6 +394,7 @@ def main() -> None:
     ap.add_argument("--model", default="", help="another model folder (a fine-tuned one)")
     ap.add_argument("--limit", type=int, default=0, help="use an even sample of this many papers (trial run)")
     ap.add_argument("--n", type=int, default=512, help="bench: papers; finetune: training pairs")
+    ap.add_argument("--pool", type=int, default=6000, help="finetune: papers to compare the two models on")
     ap.add_argument("--areas", type=int, default=250)
     ap.add_argument("--name", default="")
     ap.add_argument("--dest", default="")
@@ -403,7 +404,7 @@ def main() -> None:
     elif a.job == "bench":
         bench(a.n)
     elif a.job == "finetune":
-        finetune(a.n, 20_000)
+        finetune(a.n, a.pool)
     elif a.job == "embed":
         embed(a.shard, a.of, a.runtime, a.limit, a.model)
     elif a.job == "analyze":
