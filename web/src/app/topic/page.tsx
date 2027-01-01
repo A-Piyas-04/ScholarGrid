@@ -437,7 +437,7 @@ function TopicView({ query }: { query: string }) {
               tab === t.id ? "border-pen text-pen" : "border-transparent text-muted hover:text-ink",
             )}
           >
-            <span className={clsx("mr-1.5 font-normal tabular", tab === t.id ? "text-pen" : "text-muted")}>{i + 1}</span>
+            <span className={clsx("mr-1.5 font-normal tabular", tab === t.id ? "text-pen" : "text-muted")}>{i + 1}</span>{" "}
             {t.label}
           </button>
         ))}

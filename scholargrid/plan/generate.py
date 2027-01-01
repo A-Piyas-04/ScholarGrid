@@ -8,9 +8,12 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from ..config import Config
 from ..llm.prompts import PROMPTS
+from ..utils import get_logger
 from . import prompts as _prompts  # noqa: F401  (registers "research_plan")
 from .context import plan_context
 from .schemas import Choice, Milestone, PlanDocument, ResearchPlan, Risk
+
+log = get_logger("plan.generate")
 
 _RANGE = re.compile(r"(\d+)\s*(?:[-–—]|to)\s*(\d+)")
 _SINGLE = re.compile(r"(\d+)")
@@ -204,7 +207,8 @@ def generate_plan(card: Any, bundle: Any, cfg: Config, llm: Any, embedder: Any, 
             plan = repair_plan(plan, ctx, issues, int(weeks))
         warnings += entity_warnings(plan, ctx)
     except LLMError as exc:
-        warnings.append(f"Plan written from a template ({type(exc).__name__}).")
+        log.warning("Plan written from a template: %s: %s", type(exc).__name__, exc)
+        warnings.append("No AI was available, so this plan is a general template. Write it again later for a specific one.")
         plan, mode, model = template_plan(card, ctx, int(weeks)), "template", "none"
     key = json.dumps({"gap": card.id, **inputs, "attempt": attempt}, sort_keys=True)
     return PlanDocument(id="p" + hashlib.sha1(key.encode()).hexdigest()[:12], gap_id=card.id,

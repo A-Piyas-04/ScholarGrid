@@ -138,7 +138,7 @@ function Header() {
               href={n.href}
               aria-current={n.match(pathname) ? "page" : undefined}
               className={clsx(
-                "inline-flex h-9 items-center rounded-[8px] px-3 text-[0.9375rem] font-medium",
+                "inline-flex h-9 items-center whitespace-nowrap rounded-[8px] px-2 text-[0.9375rem] font-medium lg:px-3",
                 n.match(pathname) ? "bg-pen-soft text-pen" : "text-ink-2 hover:bg-surface-2 hover:text-ink",
               )}
             >

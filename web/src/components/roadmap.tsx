@@ -19,7 +19,7 @@ function SubtopicFacts({ sub }: { sub: Subtopic }) {
     <div className="mt-4 space-y-6 rounded-[10px] bg-surface-2 p-4 md:p-5">
       {sub.key_concepts.length ? (
         <section>
-          <h4 className="text-sm font-semibold text-ink">Terms to know</h4>
+          <h3 className="text-sm font-semibold text-ink">Terms to know</h3>
           <dl className="mt-2 grid gap-x-8 gap-y-3 sm:grid-cols-2">
             {sub.key_concepts.map((c) => (
               <div key={c.term}>
@@ -32,7 +32,7 @@ function SubtopicFacts({ sub }: { sub: Subtopic }) {
       ) : null}
       {facets.length ? (
         <section>
-          <h4 className="text-sm font-semibold text-ink">Common in these papers</h4>
+          <h3 className="text-sm font-semibold text-ink">Common in these papers</h3>
           <dl className="mt-2 grid gap-x-8 gap-y-2 sm:grid-cols-2">
             {facets.slice(0, 4).map(([k, vals]) => (
               <div key={k}>
@@ -78,7 +78,7 @@ function Stage({ stage, n, last, done, onDone, sub, topic, onOpen }: {
               {KIND[stage.kind]}
               {stage.n_papers ? `, ${plural(stage.n_papers, "paper")}` : ""}
             </p>
-            <h3 id={`${stage.id}-t`} className="serif text-[1.5rem] leading-tight text-ink md:text-[1.75rem]">{stage.title}</h3>
+            <h2 id={`${stage.id}-t`} className="serif text-[1.5rem] leading-tight text-ink md:text-[1.75rem]">{stage.title}</h2>
           </div>
           <button type="button" aria-pressed={done} onClick={onDone}
                   className={clsx("inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[7px] border px-3 text-sm font-medium",

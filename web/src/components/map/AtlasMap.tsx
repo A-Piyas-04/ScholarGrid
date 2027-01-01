@@ -285,6 +285,23 @@ export default function AtlasMap(props: Props) {
         }
     return out;
   }, [flat, hoverPaper, links, layers]);
+  // Sub-topic names sit above their circle, or below it when that spot is taken; the list names any left out.
+  const groupLabels = useMemo(() => {
+    const out: { id: number; x: number; y: number; text: string; box: LabelBox }[] = [];
+    for (const g of [...groups].sort((a, b) => b.r - a.r)) {
+      const text = truncate(g.name, Math.max(18, Math.floor((g.r * 2 * t.k + 60) / 7.5)));
+      const w = textWidth(text, 15, true) / 2 + 2;
+      const x = Math.max(w + 4, Math.min(width - w - 4, sx(g.x)));
+      const spots = [sy(g.y - g.r) - 9, sy(g.y + g.r) + 19].map((y) => ({ y, box: { x0: x - w, x1: x + w, y0: y - 14, y1: y + 5 } }));
+      const clear = (b: LabelBox) => !out.some((l) => b.x0 < l.box.x1 && b.x1 > l.box.x0 && b.y0 < l.box.y1 && b.y1 > l.box.y0)
+        // Another sub-topic's circle is not a good background either.
+        && !groups.some((o) => o !== g && Math.hypot(Math.max(b.x0, Math.min(sx(o.x), b.x1)) - sx(o.x), Math.max(b.y0, Math.min(sy(o.y), b.y1)) - sy(o.y)) < o.r * t.k * 0.8);
+      const spot = spots.find((s) => clear(s.box));
+      if (spot) out.push({ id: g.id, x, text, ...spot });
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groups, t, width, height]);
   const dotLabels = useMemo(() => {
     if (!flat) return [];
     const prio = (d: Dot) => (d.id === hoverPaper ? 0 : linked?.has(d.id) ? 1 : searchIds?.has(d.id) ? 2 : 3);
@@ -297,10 +314,7 @@ export default function AtlasMap(props: Props) {
     const quiet = level.kind === "topic" && zoomed < 1.6 && !searchIds;
     const max = quiet ? (hoverPaper ? 1 : 0) : Math.round(Math.min(40, 12 * Math.max(1, zoomed)) * room);
     // Sub-topic names come first; paper titles may not cover them.
-    const placed: LabelBox[] = groups.map((g) => {
-      const w = textWidth(g.name, 15, true) / 2 + 4;
-      return { x0: sx(g.x) - w, x1: sx(g.x) + w, y0: sy(g.y - g.r) - 22, y1: sy(g.y - g.r) + 2 };
-    });
+    const placed: LabelBox[] = groupLabels.map((l) => l.box);
     return placeDotLabels(items, width, height, 12.5, placed, max);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flat, dots, groups, t, width, height, hoverPaper, linked, searchIds]);
@@ -488,9 +502,9 @@ export default function AtlasMap(props: Props) {
                   );
                 })
               : null}
-            {groups.map((g) => (
-              <text key={g.id} x={sx(g.x)} y={sy(g.y - g.r) - 9} textAnchor="middle" className="map-text map-text-strong" style={{ fontFamily: SERIF, fontSize: 15 }}>
-                {truncate(g.name, Math.max(16, Math.floor((g.r * 2 * t.k + 60) / 7.5)))}
+            {groupLabels.map((l) => (
+              <text key={l.id} x={l.x} y={l.y} textAnchor="middle" className="map-text map-text-strong" style={{ fontFamily: SERIF, fontSize: 15 }}>
+                {l.text}
               </text>
             ))}
             {flat

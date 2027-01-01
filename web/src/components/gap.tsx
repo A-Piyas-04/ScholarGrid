@@ -75,7 +75,9 @@ export function GapCardView({
   const types = useGapTypes();
   const { enabled, savedGapIds, toggleGap, busy } = useProject();
   const saved = savedGapIds.has(card.id);
-  const nov = NOVELTY[card.novelty?.status ?? "not_checked"] ?? NOVELTY.not_checked;
+  const nov = card.novelty?.status === "novel" && card.novelty.method !== "llm"
+    ? { label: "No close match found", tone: "verd" as const, help: "No recent paper is close in wording. No AI has compared them yet, so look at the nearest ones yourself." }
+    : NOVELTY[card.novelty?.status ?? "not_checked"] ?? NOVELTY.not_checked;
   const quotes = card.evidence.filter((e) => e.quote);
   const preview = (quotes.length ? quotes : card.evidence).slice(0, 1);
   const typeInfo = types[card.type];
@@ -262,10 +264,12 @@ export function GapCardView({
                   {(["evidence", "novelty", "feasibility", "specificity", "recency"] as const).map((k) => (
                     <div key={k} className="grid grid-cols-[6.5rem_1fr_2.5rem] items-center gap-2 text-sm" title={scores.explain?.[k]}>
                       <dt className="capitalize text-muted">{k}</dt>
-                      <dd className="h-1.5 rounded-full bg-surface-2">
-                        <span className="block h-1.5 rounded-full bg-pen/70" style={{ width: `${Math.round((scores[k] ?? 0) * 100)}%` }} />
+                      <dd className="col-span-2 grid grid-cols-subgrid items-center">
+                        <span className="h-1.5 rounded-full bg-surface-2">
+                          <span className="block h-1.5 rounded-full bg-pen/70" style={{ width: `${Math.round((scores[k] ?? 0) * 100)}%` }} />
+                        </span>
+                        <span className="text-right text-faint tabular">{Math.round((scores[k] ?? 0) * 100)}</span>
                       </dd>
-                      <span className="text-right text-faint tabular">{Math.round((scores[k] ?? 0) * 100)}</span>
                     </div>
                   ))}
                 </dl>

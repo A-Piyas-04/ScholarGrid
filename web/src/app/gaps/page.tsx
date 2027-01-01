@@ -72,6 +72,7 @@ function GapsPage() {
             <div className="mt-5 hidden lg:block"><Filters f={f} set={set} data={first} areas={areas} types={types} idPrefix="d-" /></div>
           </aside>
           <section aria-live="polite" className={clsx("min-w-0 transition-opacity", res.isPlaceholderData && "opacity-60")}>
+            <h2 className="sr-only">Problems found</h2>
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
               <p className="text-ink-2"><span className="font-semibold text-ink">{plural(first.total, "problem")}</span>{filtered ? ` of ${fmtInt(first.total_all)}` : ""}, best supported first</p>
               {filtered ? <button onClick={() => set(Object.fromEntries(KEYS.map((k) => [k, ""])))} className="text-sm font-medium text-pen underline underline-offset-2">Clear filters</button> : null}
@@ -141,7 +142,7 @@ function Filters({ f, set, data, areas, types, idPrefix = "" }: {
         <Label htmlFor={id("nov")}>Novelty check</Label>
         <Select id={id("nov")} value={f.novelty} onChange={(e) => set({ novelty: e.target.value })}>
           <option value="">Any result</option>
-          <option value="novel">No recent paper solves it</option>
+          <option value="novel">Nothing similar found</option>
           <option value="partially_explored">Partly explored</option>
         </Select>
       </div>
