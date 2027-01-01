@@ -191,3 +191,19 @@ def test_assistant_brief_is_cited_and_verified(client):
     assert any(t["tool"] == "search_collection" for t in brief["trace"])
     assert brief["markdown"].startswith("# ")
     assert client.get(f"/api/assistant/brief/{brief['key']}").status_code == 200
+
+
+def test_atlas_colours_keep_neighbours_distinguishable(client):
+    from scholargrid.api import serialize as ser
+
+    b = client.app.state.sg.bundle
+    b.__dict__.pop("_sg_area_colors", None)
+    colors = ser.area_colors(b.clusters_meta, b)
+    assert set(colors) == {int(c) for c in b.clusters_meta}
+    assert set(colors.values()) <= set(ser.ATLAS)
+    idx = {c: i for i, c in enumerate(ser.ATLAS)}
+    clashes = [(cid, n) for cid, nbrs in b._sg_area_neighbors.items() for n in nbrs
+               if idx[colors[n]] in ser._clashes(idx[colors[cid]])]
+    assert not clashes, clashes
+    areas = client.get("/api/areas").json()
+    assert all(a["color"] in ser.ATLAS for a in areas)

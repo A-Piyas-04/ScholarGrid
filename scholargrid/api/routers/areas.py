@@ -28,7 +28,7 @@ def _opportunity(st: AppState) -> pd.DataFrame:
 
 def _summaries(st: AppState) -> List[Dict[str, Any]]:
     b = st.require()
-    colors = ser.area_colors(b.clusters_meta)
+    colors = ser.area_colors(b.clusters_meta, b)
     opp = _opportunity(st).set_index("area_id") if len(_opportunity(st)) else pd.DataFrame()
     out = []
     for cid, info in b.clusters_meta.items():

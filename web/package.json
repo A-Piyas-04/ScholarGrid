@@ -12,22 +12,18 @@
     "gen:api:live": "openapi-typescript http://127.0.0.1:8000/openapi.json -o src/lib/api-types.ts"
   },
   "dependencies": {
-    "@sigma/node-border": "3.0.0",
     "@tanstack/react-query": "5.108.3",
     "clsx": "2.1.1",
-    "graphology": "0.25.4",
     "lucide-react": "0.577.0",
     "next": "15.5.29",
     "react": "19.2.0",
-    "react-dom": "19.2.0",
-    "sigma": "3.0.3"
+    "react-dom": "19.2.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.3.5",
     "@types/node": "22.15.30",
     "@types/react": "19.2.2",
     "@types/react-dom": "19.2.2",
-    "graphology-types": "0.24.8",
     "openapi-typescript": "7.13.0",
     "postcss": "8.5.6",
     "tailwindcss": "4.3.5",

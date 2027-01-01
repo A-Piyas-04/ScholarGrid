@@ -9,12 +9,12 @@ import pandas as pd
 
 from ..labeling import pretty_label
 
-PALETTE = [
-    "#3b6fe0", "#e07a1f", "#1f9d6e", "#d14b45", "#7a5ad6", "#c59a00",
-    "#0f8aa8", "#c24a86", "#6b8f2a", "#8f6c3a", "#4c6bd9", "#2aa198",
-    "#b5582f", "#5f69d4", "#3d8f40", "#a14a9b", "#127d8d", "#b0781d",
-    "#6d5bd0", "#2f7d5c",
-]
+# Atlas colours: the dataviz reference categorical palette (validated for lightness, chroma, CVD and normal-vision
+# separation in its adjacent order). On the map any two areas can be neighbours, so pairs that are confusable when
+# side by side (all-pairs check) are listed in ATLAS_CLASH and never given to neighbouring areas.
+ATLAS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]
+ATLAS_CLASH = {(0, 6), (1, 3), (1, 4), (1, 5), (1, 7), (4, 7)}
+PALETTE = ATLAS  # kept for older imports
 ABSTRACT_LIST_CHARS = 420
 
 
@@ -64,9 +64,75 @@ def area_name(clusters: Dict, cid: Any) -> str:
     return str(info.get("label") or f"Area {cid}")
 
 
-def area_colors(clusters: Dict) -> Dict[int, str]:
-    order = sorted(clusters.values(), key=lambda c: -int(c.get("size", 0)))
-    return {int(c["cluster_id"]): PALETTE[i % len(PALETTE)] for i, c in enumerate(order)}
+def _clashes(h: int) -> set:
+    return {h} | {b for a, b in ATLAS_CLASH if a == h} | {a for a, b in ATLAS_CLASH if b == h}
+
+
+def area_colors(clusters: Dict, bundle: Any = None, k_neighbors: int = 4) -> Dict[int, str]:
+    """Atlas colouring: neighbouring areas on the map never share (or nearly share) a hue.
+
+    Neighbours are each area's ``k_neighbors`` nearest area centroids in the 2D landscape (symmetric). Areas are
+    coloured largest first with the first hue that clashes with no coloured neighbour; if none is free, the least
+    used hue among those not identical to a neighbour's. Deterministic; cached on the bundle."""
+    cached = getattr(bundle, "_sg_area_colors", None) if bundle is not None else None
+    if cached is not None:
+        return cached
+    order = [int(c["cluster_id"]) for c in sorted(clusters.values(), key=lambda c: (-int(c.get("size", 0)),
+                                                                                    int(c["cluster_id"])))]
+    cent: Dict[int, np.ndarray] = {}
+    df = getattr(bundle, "df", None)
+    if df is not None and {"x2d", "y2d"}.issubset(df.columns) and len(df):
+        labels = np.asarray(bundle.labels)
+        xy = df[["x2d", "y2d"]].to_numpy(dtype=float)
+        for cid in order:
+            m = labels == cid
+            if m.any():
+                cent[cid] = xy[m].mean(axis=0)
+    nbrs: Dict[int, set] = {cid: set() for cid in order}
+    ids = [c for c in order if c in cent]
+    if len(ids) > 1:
+        pts = np.vstack([cent[c] for c in ids])
+        d = np.linalg.norm(pts[:, None, :] - pts[None, :, :], axis=-1)
+        np.fill_diagonal(d, np.inf)
+        for i, cid in enumerate(ids):
+            for j in np.argsort(d[i])[:k_neighbors]:
+                nbrs[cid].add(ids[int(j)])
+                nbrs[ids[int(j)]].add(cid)
+    assigned: Dict[int, int] = {}
+    used = [0] * len(ATLAS)
+    for cid in order:
+        taken = [assigned[n] for n in nbrs[cid] if n in assigned]
+        blocked = set().union(*(_clashes(h) for h in taken)) if taken else set()
+        free = [h for h in range(len(ATLAS)) if h not in blocked]
+        if not free:
+            free = [h for h in range(len(ATLAS)) if h not in set(taken)] or list(range(len(ATLAS)))
+        h = min(free, key=lambda x: (used[x], x))
+        assigned[cid] = h
+        used[h] += 1
+    # Repair: recolour any area that still clashes with a neighbour to its least-conflicting hue.
+    for _ in range(20):
+        changed = False
+        for cid in order:
+            def conflicts(h: int, cid: int = cid) -> int:
+                return sum(1 for n in nbrs[cid] if assigned.get(n) is not None and assigned[n] in _clashes(h))
+            if conflicts(assigned[cid]) == 0:
+                continue
+            best = min(range(len(ATLAS)), key=lambda h: (conflicts(h), used[h], h))
+            if conflicts(best) < conflicts(assigned[cid]):
+                used[assigned[cid]] -= 1
+                assigned[cid] = best
+                used[best] += 1
+                changed = True
+        if not changed:
+            break
+    out = {cid: ATLAS[h] for cid, h in assigned.items()}
+    if bundle is not None:
+        try:
+            bundle._sg_area_colors = out
+            bundle._sg_area_neighbors = nbrs
+        except AttributeError:
+            pass
+    return out
 
 
 # ---------------------------------------------------------------------------

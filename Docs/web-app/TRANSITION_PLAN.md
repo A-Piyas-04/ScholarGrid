@@ -169,3 +169,10 @@ cd web; npm install; npm run dev
   `data/app.db` at transition time.
 * Typed citation edges (`edges_typed.parquet` from notebook 06) are produced but the map does not style them yet.
 * Generating open problems for a topic takes ~10–15 minutes on free-tier rate limits (results are cached for 72 h).
+- 2026-11-26: Research map redesigned as an atlas (`web/src/components/map/{MapView.tsx,atlas.ts}`): density territories
+  per area (d3-contour) on a canvas layer under the dots, region labels and paper titles placed in one collision pass
+  above them, server-side atlas colouring (`scholargrid/api/serialize.area_colors`, 8 validated hues, confusable pairs
+  never adjacent), colour lenses (area / year / citations), year filter, on-demand links (hover / selection curves,
+  optional "Links" layer), minimap, area index with reliable growth, results list with highlighter halos, keyboard
+  shortcuts. Sphere shader removed.
+- 2026-11-26: The atlas redesign was unreadable (overlapping territories, links to off-screen papers, truncated titles). Replaced with a three-level SVG map: all areas as non-overlapping labelled bubbles (hover shows related areas, search shows match counts), one area's papers (titled by citations), and one paper with its closest papers in a ring (navigate by clicking). Sigma, graphology and d3-contour removed. Labels never overlap or leave the screen; the map follows dark mode and is keyboard-navigable.

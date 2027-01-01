@@ -47,7 +47,7 @@ def payload(st: AppState) -> Tuple[Dict[str, Any], Dict[int, int]]:
     if key in st.map_cache:
         return st.map_cache[key]
     df, clusters = b.df, b.clusters_meta
-    colors = ser.area_colors(clusters)
+    colors = ser.area_colors(clusters, b)
     keep = _select_nodes(b, int(st.cfg["app"]["max_graph_nodes"]))
     pos = {int(orig): p for p, orig in enumerate(keep)}
     sub = df.iloc[keep]

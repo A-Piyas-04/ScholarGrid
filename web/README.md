@@ -22,7 +22,7 @@ After changing API schemas: `python -m scholargrid.api --openapi web/openapi.jso
 | `src/app/` | routes: `/` start, `/search`, `/paper?id=`, `/topic?q=&tab=`, `/plan`, `/ask`, `/projects`, `/projects/[id]`, `/map`, `/areas`, `/areas/[id]`, `/trends`, `/about`, `/settings`, `/evaluate` |
 | `src/components/ui.tsx` | primitives: buttons, inputs, tags, callouts, empty/error states, skeletons, job progress |
 | `src/components/{paper,gap,reading,plan,charts}.tsx` | domain components (paper rows, open-problem cards, reading paths, plan view, single-series SVG charts) |
-| `src/components/map/` | Sigma.js research map (ported from the Streamlit explorer) |
+| `src/components/map/` | the research map in SVG: `layout.ts` (non-overlapping area bubbles, area papers, closest-papers ring, label placement), `usePanZoom.ts`, `AtlasMap.tsx` |
 | `src/lib/api.ts`, `types.ts`, `api-types.ts` | typed client; types generated from the OpenAPI schema |
 | `src/lib/hooks.ts` | status polling, background-job following (`useBuild`) |
 | `src/lib/project.tsx` | the active project (where Save goes), toasts |
