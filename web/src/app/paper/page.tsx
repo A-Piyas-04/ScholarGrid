@@ -78,8 +78,8 @@ function PaperView({ id }: { id: string }) {
           {p.primary_category ? <Tag tone="outline">{p.primary_category}</Tag> : null}
           {p.is_survey ? <Tag tone="verd">Survey</Tag> : null}
           {!p.in_collection ? (
-            <Tag tone="amber" title="Found by live search; areas, trends and extracted problems are not available for it">
-              Found online
+            <Tag tone="amber" title="Areas, trends and extracted problems are not available for it">
+              Outside the collection
             </Tag>
           ) : null}
         </div>
@@ -237,7 +237,7 @@ function PaperView({ id }: { id: string }) {
                   <span className="text-xs text-faint">
                     {s.date.slice(0, 4)}
                     {s.cited_by_count ? `, ${fmtInt(s.cited_by_count)} citations` : ""}
-                    {!s.in_collection ? ", found online" : ""}
+                    {!s.in_collection ? ", outside the collection" : ""}
                   </span>
                 </li>
               ))}
@@ -250,12 +250,17 @@ function PaperView({ id }: { id: string }) {
         <section>
           <h2 className="text-sm font-semibold text-ink">Go deeper</h2>
           <p className="mt-1 text-sm text-muted">Map this paper&apos;s topic to see its sub-problems and open questions.</p>
+          {p.in_collection ? (
+            <Link href={`/map?paper=${encodeURIComponent(p.paper_id)}`} className="mt-2 block text-[0.9375rem] font-medium text-pen underline underline-offset-4">
+              See it on the map
+            </Link>
+          ) : null}
           <Link href={topicHref(p.title.slice(0, 120))} className="mt-2 inline-block text-[0.9375rem] font-medium text-pen underline underline-offset-4">
             Map this paper&apos;s topic
           </Link>
         </section>
         {!p.in_collection ? (
-          <Callout tone="info">This paper came from a live source. Its abstract and metadata are as the source reported them.</Callout>
+          <Callout tone="info">This paper is not in the collection. You saved it earlier, so only its basic details are shown.</Callout>
         ) : null}
       </aside>
     </div>

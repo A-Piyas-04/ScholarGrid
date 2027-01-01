@@ -58,13 +58,6 @@ function hitRecord(h: PaperHit): Record<string, unknown> {
   };
 }
 
-const SOURCE_NAMES: Record<string, string> = {
-  arxiv: "arXiv",
-  openalex: "OpenAlex",
-  semantic_scholar: "Semantic Scholar",
-  collection: "collection",
-};
-
 /** One paper in a list: serif title, plain metadata line, abstract excerpt with the matched words highlighted. */
 export function PaperRow({
   hit,
@@ -111,9 +104,7 @@ export function PaperRow({
           ) : null}
           {hit.primary_category ? <Tag tone="outline">{hit.primary_category}</Tag> : null}
           {!hit.in_collection ? (
-            <Tag tone="amber" title="Found by live search; not part of the analysed collection, so it has no area or trend data">
-              Found online{hit.sources.length ? ` via ${hit.sources.map((s) => SOURCE_NAMES[s] ?? s).join(", ")}` : ""}
-            </Tag>
+            <Tag tone="amber" title="Not part of the collection, so it has no area or trend data">Outside the collection</Tag>
           ) : null}
           {extra}
         </div>

@@ -88,7 +88,7 @@ export default function AreaPage() {
 
       {d.gap_cards.length ? (
         <section className="mb-12">
-          <SectionTitle meta="Found offline for the whole area">Open problems</SectionTitle>
+          <SectionTitle meta="Ready-made for this area">Open problems</SectionTitle>
           <div className="space-y-5">{d.gap_cards.map((c) => <GapCardView key={c.id} card={c} />)}</div>
         </section>
       ) : null}

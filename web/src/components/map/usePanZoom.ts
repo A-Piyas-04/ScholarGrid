@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Transform } from "./layout";
 
-/** Wheel / pinch-free pan and zoom for an SVG viewport, with eased transitions that respect reduced motion. */
+/** Wheel, drag and two-finger pan and zoom for an SVG viewport, with eased transitions that respect reduced motion. */
 export function usePanZoom(reducedMotion: boolean) {
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -61,13 +61,38 @@ export function usePanZoom(reducedMotion: boolean) {
       const r = el.getBoundingClientRect();
       zoomAt(Math.exp(-e.deltaY * 0.0016), e.clientX - r.left, e.clientY - r.top);
     };
+    const fingers = new Map<number, { x: number; y: number }>();
+    let pinch: { d: number; x: number; y: number } | null = null;
+    const pair = () => {
+      const r = el.getBoundingClientRect();
+      const [a, b] = [...fingers.values()];
+      return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2 - r.left, y: (a.y + b.y) / 2 - r.top };
+    };
     const onDown = (e: PointerEvent) => {
       if (e.button !== 0) return;
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (fingers.size === 2) {
+        pinch = pair();
+        drag.current = null;
+        moved.current = true;
+        return;
+      }
       cancelAnimationFrame(anim.current);
       drag.current = { x: e.clientX, y: e.clientY, t: tRef.current, moved: false };
       moved.current = false;
     };
     const onMove = (e: PointerEvent) => {
+      if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch && fingers.size === 2) {
+        const now = pair();
+        const cur = tRef.current;
+        const k = Math.max(limits.current[0], Math.min(limits.current[1], (cur.k * now.d) / pinch.d));
+        const next = { k, x: now.x - ((pinch.x - cur.x) / cur.k) * k, y: now.y - ((pinch.y - cur.y) / cur.k) * k };
+        tRef.current = next;
+        setT(next);
+        pinch = now;
+        return;
+      }
       const d = drag.current;
       if (!d) return;
       const dx = e.clientX - d.x;
@@ -79,7 +104,9 @@ export function usePanZoom(reducedMotion: boolean) {
       el.style.cursor = "grabbing";
       setT({ k: d.t.k, x: d.t.x + dx, y: d.t.y + dy });
     };
-    const onUp = () => {
+    const onUp = (e: PointerEvent) => {
+      fingers.delete(e.pointerId);
+      pinch = null;
       drag.current = null;
       el.style.cursor = "";
     };
@@ -87,11 +114,13 @@ export function usePanZoom(reducedMotion: boolean) {
     el.addEventListener("pointerdown", onDown);
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
     return () => {
       el.removeEventListener("wheel", onWheel);
       el.removeEventListener("pointerdown", onDown);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
       cancelAnimationFrame(anim.current);
     };
   }, [zoomAt]);

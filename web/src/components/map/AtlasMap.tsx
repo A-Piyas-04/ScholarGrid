@@ -1,19 +1,22 @@
 "use client";
 
 /**
- * The research map, drawn in SVG at three levels so each view answers one question:
- *   areas – which research areas exist, how big they are, which are related (non-overlapping bubbles);
- *   area  – which papers make up one area and which matter most (titled by citations);
- *   paper – which papers are closest to one paper (a ring around it, every title readable).
- * Shapes live in world coordinates under one pan/zoom transform; all text is placed in screen space so it stays
+ * The research map, drawn in SVG. Each level answers one question:
+ *   areas – which research areas exist, how big they are and which are linked (non-overlapping bubbles);
+ *   area  – which papers make up one area and how they build on each other;
+ *   topic – the same for one topic's papers, grouped by sub-topic;
+ *   paper – what one paper builds on, what builds on it and what is closest to it (every title readable).
+ * Shapes are drawn in world coordinates under one pan/zoom transform; all text is placed in screen space so it stays
  * crisp, never scales, and never runs off the edge.
  */
-import { useEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useMemo, useRef } from "react";
 import {
   type Bubble,
   type Dot,
+  type EgoGroup,
   type EgoNode,
   fitTransform,
+  type GroupShape,
   type LabelBox,
   placeDotLabels,
   truncate,
@@ -21,10 +24,12 @@ import {
   twoLines,
   wrapName,
 } from "./layout";
-import type { Payload } from "./types";
+import { type Layer, LAYERS, RELATION_TITLE, relationText, styleOf } from "./layers";
 import { usePanZoom } from "./usePanZoom";
 
-export type Level = { kind: "areas" } | { kind: "area"; id: number } | { kind: "paper"; id: string };
+export type Level = { kind: "areas" } | { kind: "area"; id: number } | { kind: "topic"; key: string } | { kind: "paper"; id: string };
+/** [paper id, paper id, value]; for citations the first paper cites the second. */
+export type DotLink = [string, string, number];
 export type Hover = { kind: "area"; id: number } | { kind: "paper"; id: string } | null;
 export interface ZoomCmd {
   kind: "in" | "out" | "fit";
@@ -39,11 +44,14 @@ export interface EgoRoot {
 }
 
 interface Props {
-  data: Payload;
   level: Level;
   bubbles: Bubble[];
+  areaLinks: Record<Layer, number[][]>; // [area, area, strength 0..1]
   dots: Dot[];
-  ego: EgoNode[];
+  links: Record<Layer, DotLink[]>;
+  groups: GroupShape[];
+  layers: Record<Layer, boolean>;
+  ego: { nodes: EgoNode[]; groups: EgoGroup[] };
   egoRoot: EgoRoot | null;
   searchCounts: Map<number, number> | null;
   searchIds: Set<string> | null;
@@ -60,16 +68,34 @@ const PEN = "var(--pen)";
 const UI = "var(--font-schibsted), system-ui, sans-serif";
 const SERIF = "var(--font-newsreader), Georgia, serif";
 
-function relatedAreas(edges: [number, number, number][], id: number, n = 5): number[] {
-  return edges
+function relatedAreas(links: number[][], id: number, n = 6): number[] {
+  return links
     .filter(([a, b]) => a === id || b === id)
     .sort((x, y) => y[2] - x[2])
     .slice(0, n)
     .map(([a, b]) => (a === id ? b : a));
 }
 
+/** All links of one layer as a single path: thousands of lines stay one element, redrawn only when they change. */
+const LinkPath = memo(function LinkPath({ d, layer, opacity, width = 1 }: { d: string; layer: Layer; opacity: number; width?: number }) {
+  const st = LAYERS.find((l) => l.id === layer)!;
+  return <path d={d} fill="none" stroke={st.color} strokeOpacity={opacity} strokeWidth={width} strokeDasharray={st.dash}
+               vectorEffect="non-scaling-stroke" className="pointer-events-none" />;
+});
+
+/** An open arrowhead just outside the circle of radius ``r`` at the end of a line. */
+function arrow(x1: number, y1: number, x2: number, y2: number, r: number, size: number): string {
+  const d = Math.hypot(x2 - x1, y2 - y1) || 1;
+  const [ux, uy] = [(x2 - x1) / d, (y2 - y1) / d];
+  const [tx, ty] = [x2 - ux * r, y2 - uy * r];
+  const [bx, by] = [tx - ux * size, ty - uy * size];
+  const w = size * 0.55;
+  return `M${bx - uy * w} ${by + ux * w}L${tx} ${ty}L${bx + uy * w} ${by - ux * w}`;
+}
+
 export default function AtlasMap(props: Props) {
-  const { level, bubbles, dots, ego, egoRoot, hover, onHover, searchCounts, searchIds } = props;
+  const { level, bubbles, dots, links, groups, layers, ego, egoRoot, hover, onHover, searchCounts, searchIds } = props;
+  const flat = level.kind === "area" || level.kind === "topic"; // levels that draw papers as dots
   const { ref, size, t, animateTo, zoomAt, wasDrag, setLimits } = usePanZoom(props.reducedMotion);
   const { width, height } = size;
 
@@ -82,21 +108,26 @@ export default function AtlasMap(props: Props) {
         Math.max(...bubbles.map((b) => b.x + b.r)), Math.max(...bubbles.map((b) => b.y + b.r + 14)),
       ];
     }
-    if (level.kind === "area") {
+    if (level.kind === "topic" && groups.length)
+      return [Math.min(...groups.map((g) => g.x - g.r)), Math.min(...groups.map((g) => g.y - g.r - 26)),
+              Math.max(...groups.map((g) => g.x + g.r)), Math.max(...groups.map((g) => g.y + g.r))];
+    if (flat) {
       if (!dots.length) return null;
       return [Math.min(...dots.map((d) => d.x)), Math.min(...dots.map((d) => d.y)),
               Math.max(...dots.map((d) => d.x)), Math.max(...dots.map((d) => d.y))];
     }
-    if (!ego.length) return [-200, -120, 200, 120];
-    const ys = ego.map((e) => e.y);
+    if (!ego.nodes.length) return [-200, -120, 200, 120];
+    const ys = ego.nodes.map((e) => e.y);
+    if (width < 640) return [-30, -40, 360, Math.max(...ys) + 24];
     // Leave room for the titles on both sides.
-    return [-330 - 250, Math.min(...ys, -60) - 40, 330 + 250, Math.max(...ys, 60) + 70];
-  }, [level.kind, bubbles, dots, ego]);
-  const levelKey = level.kind === "areas" ? "areas" : level.kind === "area" ? `area:${level.id}` : `paper:${level.id}`;
+    return [-560, Math.min(...ys, -60) - 60, 560, Math.max(...ys, 60) + 50];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [level.kind, bubbles, dots, groups, ego, width < 640]);
+  const levelKey = level.kind === "areas" ? "areas" : level.kind === "topic" ? `topic:${level.key}` : `${level.kind}:${level.id}`;
   const fitRef = useRef(1);
   useEffect(() => {
     if (!contentBox || !width || !height) return;
-    const pad = level.kind === "area" ? 70 : 40;
+    const pad = level.kind === "area" && width > 640 ? 70 : width > 640 ? 40 : 18;
     const target = fitTransform(contentBox, width, height, pad);
     fitRef.current = target.k;
     setLimits(target.k * 0.4, target.k * 10);
@@ -107,7 +138,7 @@ export default function AtlasMap(props: Props) {
   useEffect(() => {
     const c = props.zoomCmd;
     if (!c || !width) return;
-    if (c.kind === "fit" && contentBox) animateTo(fitTransform(contentBox, width, height, level.kind === "area" ? 70 : 40));
+    if (c.kind === "fit" && contentBox) animateTo(fitTransform(contentBox, width, height, level.kind === "area" && width > 640 ? 70 : width > 640 ? 40 : 18));
     else zoomAt(c.kind === "in" ? 1.5 : 1 / 1.5, width / 2, height / 2, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.zoomCmd]);
@@ -129,10 +160,29 @@ export default function AtlasMap(props: Props) {
   // ======================================================================================================
   const hoverArea = hover?.kind === "area" ? hover.id : null;
   const related = useMemo(
-    () => (hoverArea !== null ? new Set(relatedAreas(props.data.areaEdges, hoverArea)) : null),
-    [hoverArea, props.data.areaEdges],
+    () => (hoverArea !== null ? new Set(LAYERS.flatMap((l) => (layers[l.id] ? relatedAreas(props.areaLinks[l.id], hoverArea) : []))) : null),
+    [hoverArea, props.areaLinks, layers],
   );
   const byId = useMemo(() => new Map(bubbles.map((b) => [b.id, b])), [bubbles]);
+  // Only the strongest links are drawn all the time; hovering an area shows its own.
+  const areaPaths = useMemo(() => {
+    const line = ([a, b]: number[]) => {
+      const p = byId.get(a);
+      const q = byId.get(b);
+      if (!p || !q) return "";
+      const d = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+      const [ux, uy] = [(q.x - p.x) / d, (q.y - p.y) / d];
+      return `M${p.x + ux * p.r} ${p.y + uy * p.r}L${q.x - ux * q.r} ${q.y - uy * q.r}`;
+    };
+    return LAYERS.filter((l) => layers[l.id]).map((l) => {
+      const strong = [...props.areaLinks[l.id]].sort((x, y) => y[2] - x[2]);
+      return {
+        id: l.id,
+        base: strong.slice(0, Math.ceil(bubbles.length * 1.3)).map(line).join(""),
+        own: hoverArea === null ? "" : strong.filter(([a, b]) => a === hoverArea || b === hoverArea).slice(0, 6).map(line).join(""),
+      };
+    });
+  }, [bubbles, byId, props.areaLinks, layers, hoverArea]);
 
   const areaLabels = useMemo(() => {
     if (level.kind !== "areas") return [];
@@ -198,27 +248,62 @@ export default function AtlasMap(props: Props) {
   }, [level.kind, bubbles, t, width, height, hoverArea, searchCounts]);
 
   // ======================================================================================================
-  // Level 2: one area's papers
+  // Level 2: papers as dots, for one area or one topic
   // ======================================================================================================
   const hoverPaper = hover?.kind === "paper" ? hover.id : null;
+  const dotById = useMemo(() => new Map(dots.map((d) => [d.id, d])), [dots]);
+  const zoomStep = Math.pow(2, Math.round(Math.log2(t.k || 1) * 3) / 3); // arrowheads keep their size without redrawing on every frame
+  const dotPaths = useMemo(() => {
+    if (!flat) return [];
+    return LAYERS.filter((l) => layers[l.id]).map((l) => {
+      const base: string[] = [];
+      const own: string[] = [];
+      for (const [a, b] of links[l.id]) {
+        const p = dotById.get(a);
+        const q = dotById.get(b);
+        if (!p || !q) continue;
+        const mine = a === hoverPaper || b === hoverPaper;
+        (mine ? own : base).push(`M${p.x} ${p.y}L${q.x} ${q.y}`);
+        if (l.id === "cites") (mine ? own : base).push(arrow(p.x, p.y, q.x, q.y, (q.r + 1.5) / zoomStep, (mine ? 8 : 5) / zoomStep));
+      }
+      return { id: l.id, base: base.join(""), own: own.join(""), n: links[l.id].length };
+    });
+  }, [flat, layers, links, dotById, hoverPaper, zoomStep]);
+  const linked = useMemo(() => {
+    if (!flat || !hoverPaper) return null;
+    const out = new Set<string>();
+    for (const l of LAYERS)
+      if (layers[l.id])
+        for (const [a, b] of links[l.id]) {
+          if (a === hoverPaper) out.add(b);
+          else if (b === hoverPaper) out.add(a);
+        }
+    return out;
+  }, [flat, hoverPaper, links, layers]);
   const dotLabels = useMemo(() => {
-    if (level.kind !== "area") return [];
-    const prio = (d: Dot) => (d.id === hoverPaper ? 0 : searchIds?.has(d.id) ? 1 : 2);
+    if (!flat) return [];
+    const prio = (d: Dot) => (d.id === hoverPaper ? 0 : linked?.has(d.id) ? 1 : searchIds?.has(d.id) ? 2 : 3);
     const items = [...dots]
       .sort((a, b) => prio(a) - prio(b) || b.ci - a.ci)
       .map((d) => ({ key: d.id, sx: sx(d.x), sy: sy(d.y), r: d.r, text: truncate(d.title, 58), force: d.id === hoverPaper }));
     const zoomed = t.k / (fitRef.current || 1);
-    const max = Math.round(Math.min(40, 12 * Math.max(1, zoomed)));
-    return placeDotLabels(items, width, height, 12.5, [], max);
+    const room = width > 640 ? 1 : 0.5;
+    const max = Math.round(Math.min(40, 12 * Math.max(1, zoomed)) * room);
+    // Sub-topic names come first; paper titles may not cover them.
+    const placed: LabelBox[] = groups.map((g) => {
+      const w = textWidth(g.name, 15, true) / 2 + 4;
+      return { x0: sx(g.x) - w, x1: sx(g.x) + w, y0: sy(g.y - g.r) - 22, y1: sy(g.y - g.r) + 2 };
+    });
+    return placeDotLabels(items, width, height, 12.5, placed, max);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [level.kind, dots, t, width, height, hoverPaper, searchIds]);
+  }, [flat, dots, groups, t, width, height, hoverPaper, linked, searchIds]);
 
   // ======================================================================================================
-  // Level 3: a paper and its closest papers
+  // Level 3: one paper and its relations
   // ======================================================================================================
   const egoLabels = useMemo(() => {
     if (level.kind !== "paper") return [];
-    return ego.map((n) => {
+    return ego.nodes.map((n) => {
       const x = sx(n.x);
       const y = sy(n.y);
       const room = n.side === "right" ? width - (x + n.r + 8) - 8 : x - n.r - 8 - 8;
@@ -240,23 +325,23 @@ export default function AtlasMap(props: Props) {
                meta: `${b.size.toLocaleString("en-US")} papers${n ? `, ${n} search matches` : ""}. Select to open.` };
     }
     if (hover.kind === "paper") {
-      if (level.kind === "area") {
-        const d = dots.find((x) => x.id === hover.id);
+      if (flat) {
+        const d = dotById.get(hover.id);
         if (!d) return null;
-        const p = props.data.papers[d.i];
         return { x: sx(d.x), y: sy(d.y) - d.r, title: d.title,
-                 meta: `${p ? p.au.split(";").slice(0, 3).join(", ") : ""}${p && p.au.split(";").length > 3 ? " et al." : ""}, ${d.year}${d.ci ? `, ${d.ci.toLocaleString("en-US")} citations` : ""}. Select to see its closest papers.` };
+                 meta: `${d.authors ? `${d.authors}, ` : ""}${d.year}${d.ci ? `, ${d.ci.toLocaleString("en-US")} citations` : ""}. Select to see what it builds on.` };
       }
       if (level.kind === "paper") {
-        const n = ego.find((x) => x.id === hover.id);
+        const n = ego.nodes.find((x) => x.id === hover.id);
         if (!n) return null;
         return { x: sx(n.x), y: sy(n.y) - n.r, title: n.title,
-                 meta: `${n.year}${n.ci ? `, ${n.ci.toLocaleString("en-US")} citations` : ""}, similarity ${n.sim.toFixed(2)}${n.inCollection ? "" : ", found online"}. Select to move to it.` };
+                 meta: `${n.year}${n.ci ? `, ${n.ci.toLocaleString("en-US")} citations` : ""}; ${relationText(n.relation, n.value)}${
+                   n.also.map((r) => `; ${r === "similar" || r === "shared" ? `also ${RELATION_TITLE[r].toLowerCase()}` : "also linked by citation"}`).join("")}. Select to move to it.` };
       }
     }
     return null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hover, level.kind, t, bubbles, dots, ego, searchCounts]);
+  }, [hover, flat, level.kind, t, bubbles, dotById, ego, searchCounts]);
 
   const searching = !!searchIds;
 
@@ -268,15 +353,10 @@ export default function AtlasMap(props: Props) {
           <g transform={`translate(${t.x} ${t.y}) scale(${t.k})`}>
             {level.kind === "areas" ? (
               <>
-                {hoverArea !== null && related
-                  ? [...related].map((id) => {
-                      const a = byId.get(hoverArea);
-                      const b = byId.get(id);
-                      if (!a || !b) return null;
-                      return <line key={id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={a.color} strokeOpacity={0.55}
-                                   strokeWidth={2} vectorEffect="non-scaling-stroke" strokeDasharray="5 4" />;
-                    })
-                  : null}
+                {areaPaths.map((l) => (
+                  <LinkPath key={l.id} d={l.base} layer={l.id} opacity={hoverArea !== null ? 0.08 : 0.28} width={1.3} />
+                ))}
+                {areaPaths.map((l) => (l.own ? <LinkPath key={`o-${l.id}`} d={l.own} layer={l.id} opacity={0.9} width={2.2} /> : null))}
                 {bubbles.map((b) => {
                   const isHover = b.id === hoverArea;
                   const dim = (hoverArea !== null && !isHover && !related?.has(b.id)) ||
@@ -294,14 +374,22 @@ export default function AtlasMap(props: Props) {
               </>
             ) : null}
 
-            {level.kind === "area"
+            {groups.map((g) => (
+              <circle key={g.id} cx={g.x} cy={g.y} r={g.r} style={{ fill: `color-mix(in srgb, ${g.color} 9%, var(--surface))` }}
+                      stroke={g.color} strokeOpacity={0.5} strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
+            ))}
+            {dotPaths.map((l) => (
+              <LinkPath key={l.id} d={l.base} layer={l.id} opacity={hoverPaper ? 0.06 : Math.max(0.16, Math.min(0.5, 90 / (l.n + 1)))} />
+            ))}
+            {dotPaths.map((l) => (l.own ? <LinkPath key={`o-${l.id}`} d={l.own} layer={l.id} opacity={0.95} width={1.8} /> : null))}
+            {flat
               ? dots.map((d) => {
                   const isHover = d.id === hoverPaper;
                   const match = searchIds?.has(d.id);
                   const r = (isHover ? d.r + 2.5 : d.r) / t.k;
                   return (
-                    <g key={d.id} role="button" tabIndex={0} aria-label={`${d.title}, ${d.year}. See its closest papers.`}
-                       className="cursor-pointer outline-none" opacity={searching && !match && !isHover ? 0.35 : 1}
+                    <g key={d.id} role="button" tabIndex={0} aria-label={`${d.title}, ${d.year}. See what it builds on.`}
+                       className="cursor-pointer outline-none" opacity={isHover || linked?.has(d.id) ? 1 : linked ? 0.3 : searching && !match ? 0.35 : 1}
                        onPointerEnter={() => onHover({ kind: "paper", id: d.id })} onFocus={() => onHover({ kind: "paper", id: d.id })}
                        onClick={click(() => props.onOpenPaper(d.id))} onKeyDown={keyOpen(() => props.onOpenPaper(d.id))}>
                       {match ? <circle cx={d.x} cy={d.y} r={r + 4 / t.k} fill="none" stroke={MARK} strokeWidth={3}
@@ -315,21 +403,32 @@ export default function AtlasMap(props: Props) {
 
             {level.kind === "paper" ? (
               <>
-                {ego.map((n) => (
-                  <line key={`e-${n.id}`} x1={0} y1={0} x2={n.x} y2={n.y} stroke={PEN}
-                        strokeOpacity={n.id === hoverPaper ? 0.85 : 0.22} strokeWidth={1 + 2.5 * n.sim}
-                        vectorEffect="non-scaling-stroke" />
-                ))}
-                {ego.map((n) => {
+                {ego.nodes.map((n) => {
+                  const st = styleOf(n.relation);
+                  const own = n.id === hoverPaper;
+                  const out = n.relation !== "cited_by"; // drawn from the centre outwards, except papers citing it
+                  const end = width < 640 ? n.x - 20 : n.x * 0.55;
+                  const d = width < 640 ? `M0 0V${n.y - 8}Q0 ${n.y} 8 ${n.y}L${n.x} ${n.y}` : `M0 0C${n.x * 0.5} 0 ${end} ${n.y} ${n.x} ${n.y}`;
+                  return (
+                    <g key={`e-${n.id}`} className="pointer-events-none" fill="none" stroke={st.color} strokeOpacity={own ? 1 : hoverPaper ? 0.15 : 0.55}
+                       strokeWidth={own ? 2.4 : 1.4}>
+                      <path d={d} strokeDasharray={st.dash} vectorEffect="non-scaling-stroke" />
+                      {st.id === "cites" && out ? <path d={arrow(0, n.y, n.x, n.y, (n.r + 2) / t.k, 8 / t.k)} vectorEffect="non-scaling-stroke" /> : null}
+                    </g>
+                  );
+                })}
+                {ego.nodes.some((n) => n.relation === "cited_by") && width >= 640 ? (
+                  <path d={arrow(100, 0, 0, 0, 17 / t.k, 9 / t.k)} fill="none" stroke="var(--pen)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+                ) : null}
+                {ego.nodes.map((n) => {
                   const isHover = n.id === hoverPaper;
                   return (
-                    <g key={n.id} role="button" tabIndex={0} aria-label={`${n.title}, similarity ${n.sim.toFixed(2)}. Move to this paper.`}
+                    <g key={n.id} role="button" tabIndex={0} aria-label={`${n.title}, ${relationText(n.relation, n.value)}. Move to this paper.`}
                        className="cursor-pointer outline-none"
                        onPointerEnter={() => onHover({ kind: "paper", id: n.id })} onFocus={() => onHover({ kind: "paper", id: n.id })}
                        onClick={click(() => props.onOpenPaper(n.id))} onKeyDown={keyOpen(() => props.onOpenPaper(n.id))}>
-                      <circle cx={n.x} cy={n.y} r={(isHover ? n.r + 2.5 : n.r) / t.k} fill={n.inCollection ? n.color : "var(--surface)"}
-                              stroke={n.inCollection ? (isHover ? PEN : "var(--paper)") : n.color}
-                              strokeWidth={isHover ? 2.5 : n.inCollection ? 1 : 2} vectorEffect="non-scaling-stroke" />
+                      <circle cx={n.x} cy={n.y} r={(isHover ? n.r + 2.5 : n.r) / t.k} fill={n.color}
+                              stroke={isHover ? PEN : "var(--paper)"} strokeWidth={isHover ? 2.5 : 1} vectorEffect="non-scaling-stroke" />
                     </g>
                   );
                 })}
@@ -382,7 +481,12 @@ export default function AtlasMap(props: Props) {
                   );
                 })
               : null}
-            {level.kind === "area"
+            {groups.map((g) => (
+              <text key={g.id} x={sx(g.x)} y={sy(g.y - g.r) - 9} textAnchor="middle" className="map-text map-text-strong" style={{ fontFamily: SERIF, fontSize: 15 }}>
+                {truncate(g.name, Math.max(16, Math.floor((g.r * 2 * t.k + 60) / 7.5)))}
+              </text>
+            ))}
+            {flat
               ? dotLabels.map((l) => (
                   <text key={l.key} x={l.x} y={l.y} textAnchor={l.anchor} dominantBaseline="middle"
                         className={l.key === hoverPaper ? "map-text map-text-strong" : "map-text"} style={{ fontSize: 12.5 }}>
@@ -398,10 +502,25 @@ export default function AtlasMap(props: Props) {
                   </text>
                 ))
               : null}
-            {level.kind === "paper" && egoRoot ? (
+            {level.kind === "paper"
+              ? ego.groups.map((g) => (
+                  <text key={g.relation} x={sx(g.x) + (g.side === "right" ? -6 : 6)} y={sy(g.y)} textAnchor={g.side === "right" ? "start" : "end"}
+                        dominantBaseline="middle" className="map-text" style={{ fontSize: 13, fontWeight: 700, fill: styleOf(g.relation).color }}>
+                    {RELATION_TITLE[g.relation]}
+                  </text>
+                ))
+              : null}
+            {level.kind === "paper" && egoRoot && width < 640 ? (
+              <text x={sx(0) + 20} y={sy(0)} dominantBaseline="middle" className="map-text map-text-strong" style={{ fontFamily: SERIF, fontSize: 15 }}>
+                {truncate(egoRoot.title, Math.max(18, Math.floor((width - sx(0) - 30) / 7.4)))}
+              </text>
+            ) : null}
+            {level.kind === "paper" && egoRoot && width >= 640 ? (
               <text x={sx(0)} y={sy(0) + 30} textAnchor="middle" className="map-text map-text-strong"
                     style={{ fontFamily: SERIF, fontSize: 16 }}>
-                {truncate(egoRoot.title, Math.max(40, Math.floor((2 * 150 * t.k * 0.95) / (16 * 0.48))))}
+                {wrapName(truncate(egoRoot.title, 96), Math.max(22, Math.floor((300 * t.k) / 7.6)), 4).map((line, k) => (
+                  <tspan key={k} x={sx(0)} dy={k ? 19 : 0}>{line}</tspan>
+                ))}
               </text>
             ) : null}
           </g>

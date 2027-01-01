@@ -19,7 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from ...search import search
 from .. import serialize as ser
 from ..deps import state
-from ..schemas import MapOut, MapPaper, MapPapersOut, MapPaperOut
+from ..schemas import MapOut, MapPaper, MapPaperOut, MapPapersOut
 from ..state import AppState
 from .topics import require_ws
 
@@ -117,8 +117,8 @@ def map_area(cid: int, include: str = Query("", max_length=4000, description="pa
     else:
         shown = rows
     extra = [i for i in b.rows_of([p for p in include.split(",") if p][:100]) if b.df["cluster_id"].iat[i] == cid]
-    shown = np.union1d(shown, np.array(extra, dtype=int)).astype(int)
-    return {"papers": _papers(b, shown), "links": _links(b, shown), "total": int(len(rows)), "groups": []}
+    ids: List[int] = np.union1d(shown, np.array(extra, dtype=int)).astype(int).tolist()
+    return {"papers": _papers(b, ids), "links": _links(b, ids), "total": int(len(rows)), "groups": []}
 
 
 @router.get("/map/topic/{key}", response_model=MapPapersOut)
@@ -128,7 +128,8 @@ def map_topic(key: str, st: AppState = Depends(state)) -> Dict[str, Any]:
     papers = [p for p in ws.papers if p.bundle_index is not None and p.bundle_index < len(b.df)]
     rows = [int(p.bundle_index) for p in papers]
     return {"papers": _papers(b, rows, [p.subtopic for p in papers]), "links": _links(b, rows), "total": len(rows),
-            "groups": [{"id": s.id, "name": s.name, "size": s.size} for s in ws.top_level()]}
+            "groups": [{"id": s.id, "name": s.name, "size": s.size, "color": ser.ATLAS[n % len(ser.ATLAS)]}
+                       for n, s in enumerate(ws.top_level())]}
 
 
 @router.get("/map/paper", response_model=MapPaperOut)

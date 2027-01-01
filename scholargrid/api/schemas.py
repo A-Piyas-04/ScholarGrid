@@ -369,6 +369,7 @@ class MapPaper(BaseModel):
 class MapGroup(BaseModel):
     id: int
     name: str
+    color: str
     size: int
 
 
@@ -407,6 +408,34 @@ class RecentTopic(BaseModel):
 # ---------------------------------------------------------------------------
 # Open problems and plans
 # ---------------------------------------------------------------------------
+class GapListItem(BaseModel):
+    card: GapCard
+    area_id: Optional[int] = None
+    area_name: str
+    field: str = ""
+
+
+class GapField(BaseModel):
+    name: str
+    n: int
+
+
+class GapArea(BaseModel):
+    id: int
+    name: str
+    field: str = ""
+    n: int
+
+
+class GapBrowseOut(BaseModel):
+    total: int
+    total_all: int
+    items: List[GapListItem]
+    fields: List[GapField]
+    areas: List[GapArea]
+    types: Dict[str, int]
+
+
 class GapsOut(BaseModel):
     ws_key: str = ""
     query: str = ""

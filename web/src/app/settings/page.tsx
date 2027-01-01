@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useState } from "react";
 import { Container } from "@/components/shell";
 import { Button, Callout, ErrorState, Input, JobProgress, ListSkeleton, PageHeader, SectionTitle, Tag } from "@/components/ui";
@@ -155,10 +156,16 @@ export default function SettingsPage() {
           </section>
 
           <section>
+            <SectionTitle>Search quality</SectionTitle>
+            <p className="max-w-[65ch] text-ink-2">
+              Mark which results fit a set of test questions. Your answers measure how good search is and help choose better settings.
+            </p>
+            <Link href="/evaluate" className="mt-2 inline-block font-medium text-pen underline underline-offset-4">Judge search results</Link>
+          </section>
+          <section>
             <SectionTitle>Storage</SectionTitle>
             <dl className="space-y-1 text-[0.9375rem] text-ink-2">
               <div><dt className="inline text-muted">Projects database: </dt><dd className="inline break-all">{s.data.db}</dd></div>
-              <div><dt className="inline text-muted">Live sources: </dt><dd className="inline">{s.data.live_sources.join(", ") || "off"}</dd></div>
             </dl>
           </section>
         </div>

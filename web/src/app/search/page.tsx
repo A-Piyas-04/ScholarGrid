@@ -8,7 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { PaperRow } from "@/components/paper";
 import { Container } from "@/components/shell";
-import { Button, Callout, EmptyState, ErrorState, Input, Label, ListSkeleton, Select, Tag } from "@/components/ui";
+import { Button, EmptyState, ErrorState, Input, Label, ListSkeleton, Select } from "@/components/ui";
 import { api } from "@/lib/api";
 import { fmtInt, topicHref } from "@/lib/format";
 import { useStatus } from "@/lib/hooks";
@@ -21,21 +21,11 @@ const SORTS = [
   { id: "citation_velocity", label: "Gaining citations" },
 ];
 
-const SOURCE_NAMES: Record<string, string> = { arxiv: "arXiv", openalex: "OpenAlex", semantic_scholar: "Semantic Scholar" };
-const SOURCE_STATUS: Record<string, string> = {
-  rate_limited: "busy right now",
-  slow: "too slow to answer",
-  error: "returned an error",
-  cooldown: "paused after being busy",
-  skipped: "skipped",
-};
-
 function SearchPage() {
   const router = useRouter();
   const sp = useSearchParams();
   const q = sp.get("q") ?? "";
   const sort = sp.get("sort") ?? "relevance";
-  const live = sp.get("live") !== "0";
   const dateFrom = sp.get("from") ?? "";
   const dateTo = sp.get("to") ?? "";
   const cat = sp.get("cat") ?? "";
@@ -47,7 +37,6 @@ function SearchPage() {
   const [showExact, setShowExact] = useState(25);
   const [showRelated, setShowRelated] = useState(25);
   const status = useStatus();
-  const liveAvailable = status.data?.live_search ?? false;
 
   useEffect(() => {
     setText(q);
@@ -55,19 +44,18 @@ function SearchPage() {
     setArea(null);
     setShowExact(25);
     setShowRelated(25);
-  }, [q, sort, live, dateFrom, dateTo, cat, minc]);
+  }, [q, sort, dateFrom, dateTo, cat, minc]);
 
   const cats = useQuery({ queryKey: ["categories"], queryFn: () => api.get<[string, number][]>("/categories"), staleTime: Infinity });
 
   const res = useQuery({
-    queryKey: ["search", q, sort, live, dateFrom, dateTo, cat, minc, pages],
+    queryKey: ["search", q, sort, dateFrom, dateTo, cat, minc, pages],
     queryFn: ({ signal }) =>
       api.get<SearchResult>(
         "/search",
         {
           q,
           sort,
-          live: live && liveAvailable,
           date_from: dateFrom,
           date_to: dateTo,
           categories: cat ? [cat] : undefined,
@@ -98,7 +86,6 @@ function SearchPage() {
   const exact = shown.filter((r) => r.match === "exact");
   const related = shown.filter((r) => r.match !== "exact");
   const terms = data ? [...(data.expansion ?? []), ...q.split(/\s+/).filter((w) => w.length > 3)] : [];
-  const sourceProblems = Object.entries(data?.source_status ?? {}).filter(([, v]) => v !== "done" && v !== "ok");
 
   return (
     <Container>
@@ -167,17 +154,6 @@ function SearchPage() {
             <Label htmlFor="minc">At least … citations</Label>
             <Input id="minc" type="number" min={0} value={minc || ""} placeholder="0" onChange={(e) => setParam({ minc: e.target.value })} />
           </div>
-          <label className="flex items-center gap-2 text-sm text-ink-2 sm:col-span-2 lg:col-span-5">
-            <input
-              type="checkbox"
-              checked={live && liveAvailable}
-              disabled={!liveAvailable}
-              onChange={(e) => setParam({ live: e.target.checked ? null : "0" })}
-              className="size-4 accent-[var(--pen)]"
-            />
-            Also search arXiv, OpenAlex and Semantic Scholar live (slower, finds papers outside the collection)
-            {!liveAvailable ? <span className="text-faint">(turned off in the configuration)</span> : null}
-          </label>
         </div>
       ) : null}
 
@@ -193,7 +169,7 @@ function SearchPage() {
       ) : !data ? (
         <div className="mt-10 grid gap-10 lg:grid-cols-[1fr_17rem]">
           <div>
-            <p className="mb-6 text-muted">{live && liveAvailable ? "Searching the collection and live sources…" : "Searching…"}</p>
+            <p className="mb-6 text-muted">Searching…</p>
             <ListSkeleton rows={4} />
           </div>
         </div>
@@ -209,17 +185,10 @@ function SearchPage() {
               </Link>
             </div>
             <p className="mt-1 text-sm text-muted">
-              {data.about_total > data.results.length ? <>About {fmtInt(data.about_total)} matches exist across sources. </> : null}
-              {data.live ? <>Found {fmtInt(data.n_found_online)} papers online in {data.live_seconds}s. </> : null}
+              Best matches out of {fmtInt(data.n_searched)} papers.{" "}
               {data.expansion.length ? <>Also searched for {data.expansion.map((e) => `“${e}”`).join(", ")}. </> : null}
               {data.degraded ? "Search by meaning is unavailable, so these are keyword matches. " : null}
             </p>
-            {sourceProblems.length ? (
-              <Callout tone="warn" className="mt-4">
-                Some live sources didn&apos;t answer ({sourceProblems.map(([k, v]) => `${SOURCE_NAMES[k] ?? k} ${SOURCE_STATUS[v] ?? v}`).join(", ")}). Results
-                from the collection are complete.
-              </Callout>
-            ) : null}
             {area !== null ? (
               <p className="mt-4 text-sm">
                 Showing one area only.{" "}
@@ -231,7 +200,7 @@ function SearchPage() {
 
             {!data.results.length ? (
               <EmptyState className="mt-8" title="No papers matched">
-                Try fewer or broader words, remove filters, or switch on live sources.
+                Try fewer or broader words, or remove filters.
               </EmptyState>
             ) : null}
 
@@ -316,12 +285,10 @@ function SearchPage() {
             <section className="text-sm text-muted">
               <h2 className="font-semibold text-ink">About these results</h2>
               <p className="mt-1">
-                {data.mode.includes("hybrid") ? "Ranked by meaning and keywords together." : data.mode === "lexical" ? "Ranked by keywords." : "Ranked by meaning."}{" "}
-                Papers marked <Tag tone="amber">Found online</Tag> come from live sources and are not part of the analysed
-                collection.
+                {data.mode.includes("hybrid") ? "Ranked by meaning and keywords together." : data.mode === "lexical" ? "Ranked by keywords." : "Ranked by meaning."}
               </p>
               {status.data?.release?.stale ? (
-                <p className="mt-2">The analysed collection was built {status.data.release.data_age_days} days ago.</p>
+                <p className="mt-2">The collection was built {status.data.release.data_age_days} days ago.</p>
               ) : null}
             </section>
           </aside>

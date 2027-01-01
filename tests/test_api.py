@@ -168,11 +168,26 @@ def _check_links(body):
         assert all(0 <= a < n and 0 <= b < n and a != b for a, b, _ in body["links"][layer]), layer
 
 
+def test_area_links_count_pairs_once():
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from scholargrid.api.routers.maps import _area_links
+    from scholargrid.links import PaperLinks, csr_from_pairs
+
+    links = PaperLinks.empty(6)
+    links.cites = csr_from_pairs(np.array([0, 1, 2, 4, 5]), np.array([2, 2, 0, 0, 1]), 6)
+    labels = np.array([0, 0, 7, 7, 9, -1])                  # the unassigned paper 5 must not count
+    rows = _area_links(SimpleNamespace(links=links), "cites", labels, np.array([0, 7, 9]))
+    assert {(a, b) for a, b, _ in rows} == {(0, 7), (0, 9)} and rows[0] == [0, 7, 1.0]
+
+
 def test_map_levels(client):
     m = client.get("/api/map").json()
     assert m["areas"] and m["n_papers"] > 0
     ids = {a["id"] for a in m["areas"]}
-    assert m["area_links"]["similar"] and all({a, b} <= ids and 0 < w <= 1 for a, b, w in m["area_links"]["similar"])
+    assert all({a, b} <= ids and 0 < w <= 1 for rows in m["area_links"].values() for a, b, w in rows)
     area = client.get(f"/api/map/area/{m['areas'][0]['id']}").json()
     assert area["total"] == m["areas"][0]["size"] and area["links"]["similar"]
     _check_links(area)
@@ -203,6 +218,20 @@ def test_topic_map_and_roadmap(client):
     assert {s["subtopic"] for s in road["stages"] if s["kind"] == "subtopic"} == top
     listed = [p["paper_id"] for s in road["stages"] for p in s["papers"]]
     assert listed and len(listed) == len(set(listed))      # every paper appears once
+
+
+def test_browse_ready_made_gaps(client):
+    d = client.get("/api/gaps", params={"limit": 5}).json()
+    assert d["total"] == d["total_all"] > 0 and len(d["items"]) <= 5
+    scores = [i["card"]["scores"]["total"] for i in d["items"]]
+    assert scores == sorted(scores, reverse=True)
+    first = d["items"][0]
+    one = client.get(f"/api/gaps/card/{first['card']['id']}").json()
+    assert one["card"]["id"] == first["card"]["id"] and one["area_name"]
+    same = client.get("/api/gaps", params={"area": first["area_id"], "type": first["card"]["type"]}).json()
+    assert 0 < same["total"] <= d["total"] and all(i["area_id"] == first["area_id"] for i in same["items"])
+    assert client.get("/api/gaps", params={"q": "zzzz nothing"}).json()["items"] == []
+    assert client.get("/api/gaps/card/nope").status_code == 404
 
 
 def test_methodology_releases_settings(client):

@@ -299,18 +299,6 @@
       }
      },
      {
-      "name": "live",
-      "in": "query",
-      "required": false,
-      "schema": {
-       "type": "boolean",
-       "description": "Also query live sources (slower)",
-       "default": true,
-       "title": "Live"
-      },
-      "description": "Also query live sources (slower)"
-     },
-     {
       "name": "pages",
       "in": "query",
       "required": false,
@@ -655,6 +643,48 @@
     }
    }
   },
+  "/api/topics/{key}/roadmap": {
+   "get": {
+    "tags": [
+     "topics"
+    ],
+    "summary": "Get Roadmap",
+    "operationId": "get_roadmap_api_topics__key__roadmap_get",
+    "parameters": [
+     {
+      "name": "key",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Key"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RoadmapOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/gaps/types": {
    "get": {
     "tags": [
@@ -676,6 +706,195 @@
          },
          "type": "object",
          "title": "Response Gap Types Api Gaps Types Get"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/gaps": {
+   "get": {
+    "tags": [
+     "open problems"
+    ],
+    "summary": "Browse Gaps",
+    "description": "Ready-made open problems for the whole collection, filtered. ``confidence=medium`` means medium or high.",
+    "operationId": "browse_gaps_api_gaps_get",
+    "parameters": [
+     {
+      "name": "field",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "maxLength": 120,
+       "default": "",
+       "title": "Field"
+      }
+     },
+     {
+      "name": "area",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Area"
+      }
+     },
+     {
+      "name": "type",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "maxLength": 40,
+       "default": "",
+       "title": "Type"
+      }
+     },
+     {
+      "name": "novelty",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "",
+        "novel",
+        "partially_explored",
+        "not_checked"
+       ],
+       "type": "string",
+       "default": "",
+       "title": "Novelty"
+      }
+     },
+     {
+      "name": "confidence",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "",
+        "high",
+        "medium"
+       ],
+       "type": "string",
+       "default": "",
+       "title": "Confidence"
+      }
+     },
+     {
+      "name": "beginner",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Beginner"
+      }
+     },
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "maxLength": 200,
+       "default": "",
+       "title": "Q"
+      }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 0,
+       "default": 0,
+       "title": "Offset"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 50,
+       "minimum": 1,
+       "default": 20,
+       "title": "Limit"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GapBrowseOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/gaps/card/{gap_id}": {
+   "get": {
+    "tags": [
+     "open problems"
+    ],
+    "summary": "Gap Card",
+    "operationId": "gap_card_api_gaps_card__gap_id__get",
+    "parameters": [
+     {
+      "name": "gap_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Gap Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GapListItem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
         }
        }
       }
@@ -2111,17 +2330,170 @@
     "tags": [
      "map"
     ],
-    "summary": "Map Payload",
-    "operationId": "map_payload_api_map_get",
+    "summary": "Map Areas",
+    "operationId": "map_areas_api_map_get",
     "responses": {
      "200": {
       "description": "Successful Response",
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "type": "object",
-         "title": "Response Map Payload Api Map Get"
+         "$ref": "#/components/schemas/MapOut"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/map/area/{cid}": {
+   "get": {
+    "tags": [
+     "map"
+    ],
+    "summary": "Map Area",
+    "description": "The area's most-cited papers plus its newest ones, so recent work without citations is visible too.",
+    "operationId": "map_area_api_map_area__cid__get",
+    "parameters": [
+     {
+      "name": "cid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Cid"
+      }
+     },
+     {
+      "name": "include",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "maxLength": 4000,
+       "description": "paper ids to add, comma separated",
+       "default": "",
+       "title": "Include"
+      },
+      "description": "paper ids to add, comma separated"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MapPapersOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/map/topic/{key}": {
+   "get": {
+    "tags": [
+     "map"
+    ],
+    "summary": "Map Topic",
+    "operationId": "map_topic_api_map_topic__key__get",
+    "parameters": [
+     {
+      "name": "key",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Key"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MapPapersOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/map/paper": {
+   "get": {
+    "tags": [
+     "map"
+    ],
+    "summary": "Map Paper",
+    "description": "The paper, its related papers by relation (strongest or most cited first) and the links among them.",
+    "operationId": "map_paper_api_map_paper_get",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "minLength": 3,
+       "maxLength": 80,
+       "title": "Id"
+      }
+     },
+     {
+      "name": "k",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 40,
+       "minimum": 1,
+       "default": 12,
+       "title": "K"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MapPaperOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
         }
        }
       }
@@ -2135,7 +2507,7 @@
      "map"
     ],
     "summary": "Map Search",
-    "description": "Matches as ``[payload index, score]``; matches outside the sample are returned in ``extra`` with\nindices continuing after the payload's papers, in the same order.",
+    "description": "Matching papers, best first.",
     "operationId": "map_search_api_map_search_get",
     "parameters": [
      {
@@ -2157,7 +2529,7 @@
        "type": "integer",
        "maximum": 200,
        "minimum": 1,
-       "default": 40,
+       "default": 60,
        "title": "K"
       }
      }
@@ -2168,8 +2540,10 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/MapPaper"
+         },
          "title": "Response Map Search Api Map Search Get"
         }
        }
@@ -3007,11 +3381,6 @@
       "minLength": 5,
       "title": "Question"
      },
-     "use_live": {
-      "type": "boolean",
-      "title": "Use Live",
-      "default": true
-     },
      "max_papers": {
       "type": "integer",
       "maximum": 20.0,
@@ -3025,6 +3394,29 @@
      "question"
     ],
     "title": "BriefIn"
+   },
+   "BuildsOn": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "n": {
+      "type": "integer",
+      "title": "N"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "n"
+    ],
+    "title": "BuildsOn"
    },
    "ByokIn": {
     "properties": {
@@ -3202,6 +3594,85 @@
     ],
     "title": "Finding"
    },
+   "GapArea": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "field": {
+      "type": "string",
+      "title": "Field",
+      "default": ""
+     },
+     "n": {
+      "type": "integer",
+      "title": "N"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "field",
+     "n"
+    ],
+    "title": "GapArea"
+   },
+   "GapBrowseOut": {
+    "properties": {
+     "total": {
+      "type": "integer",
+      "title": "Total"
+     },
+     "total_all": {
+      "type": "integer",
+      "title": "Total All"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/GapListItem"
+      },
+      "type": "array",
+      "title": "Items"
+     },
+     "fields": {
+      "items": {
+       "$ref": "#/components/schemas/GapField"
+      },
+      "type": "array",
+      "title": "Fields"
+     },
+     "areas": {
+      "items": {
+       "$ref": "#/components/schemas/GapArea"
+      },
+      "type": "array",
+      "title": "Areas"
+     },
+     "types": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Types"
+     }
+    },
+    "type": "object",
+    "required": [
+     "total",
+     "total_all",
+     "items",
+     "fields",
+     "areas",
+     "types"
+    ],
+    "title": "GapBrowseOut"
+   },
    "GapCard": {
     "properties": {
      "id": {
@@ -3343,6 +3814,59 @@
      "evidence"
     ],
     "title": "GapCard"
+   },
+   "GapField": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "n": {
+      "type": "integer",
+      "title": "N"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "n"
+    ],
+    "title": "GapField"
+   },
+   "GapListItem": {
+    "properties": {
+     "card": {
+      "$ref": "#/components/schemas/GapCard"
+     },
+     "area_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Area Id"
+     },
+     "area_name": {
+      "type": "string",
+      "title": "Area Name"
+     },
+     "field": {
+      "type": "string",
+      "title": "Field",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "card",
+     "area_id",
+     "area_name",
+     "field"
+    ],
+    "title": "GapListItem"
    },
    "GapPatch": {
     "properties": {
@@ -3810,6 +4334,283 @@
     ],
     "title": "LLMStatus"
    },
+   "MapArea": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "color": {
+      "type": "string",
+      "title": "Color"
+     },
+     "size": {
+      "type": "integer",
+      "title": "Size"
+     },
+     "field": {
+      "type": "string",
+      "title": "Field",
+      "default": ""
+     },
+     "x": {
+      "type": "number",
+      "title": "X"
+     },
+     "y": {
+      "type": "number",
+      "title": "Y"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "color",
+     "size",
+     "field",
+     "x",
+     "y"
+    ],
+    "title": "MapArea"
+   },
+   "MapGroup": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "color": {
+      "type": "string",
+      "title": "Color"
+     },
+     "size": {
+      "type": "integer",
+      "title": "Size"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "color",
+     "size"
+    ],
+    "title": "MapGroup"
+   },
+   "MapOut": {
+    "properties": {
+     "version": {
+      "type": "string",
+      "title": "Version"
+     },
+     "areas": {
+      "items": {
+       "$ref": "#/components/schemas/MapArea"
+      },
+      "type": "array",
+      "title": "Areas"
+     },
+     "area_links": {
+      "additionalProperties": {
+       "items": {
+        "items": {
+         "type": "number"
+        },
+        "type": "array"
+       },
+       "type": "array"
+      },
+      "type": "object",
+      "title": "Area Links"
+     },
+     "links": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Links"
+     },
+     "n_papers": {
+      "type": "integer",
+      "title": "N Papers"
+     }
+    },
+    "type": "object",
+    "required": [
+     "version",
+     "areas",
+     "area_links",
+     "links",
+     "n_papers"
+    ],
+    "title": "MapOut"
+   },
+   "MapPaper": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "t": {
+      "type": "string",
+      "title": "T"
+     },
+     "au": {
+      "type": "string",
+      "title": "Au"
+     },
+     "d": {
+      "type": "string",
+      "title": "D"
+     },
+     "c": {
+      "type": "integer",
+      "title": "C"
+     },
+     "x": {
+      "type": "number",
+      "title": "X"
+     },
+     "y": {
+      "type": "number",
+      "title": "Y"
+     },
+     "ci": {
+      "type": "integer",
+      "title": "Ci"
+     },
+     "g": {
+      "type": "integer",
+      "title": "G",
+      "default": -1
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "t",
+     "au",
+     "d",
+     "c",
+     "x",
+     "y",
+     "ci",
+     "g"
+    ],
+    "title": "MapPaper"
+   },
+   "MapPaperOut": {
+    "properties": {
+     "papers": {
+      "items": {
+       "$ref": "#/components/schemas/MapPaper"
+      },
+      "type": "array",
+      "title": "Papers"
+     },
+     "relations": {
+      "additionalProperties": {
+       "items": {
+        "items": {
+         "type": "number"
+        },
+        "type": "array"
+       },
+       "type": "array"
+      },
+      "type": "object",
+      "title": "Relations"
+     },
+     "totals": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Totals"
+     },
+     "links": {
+      "additionalProperties": {
+       "items": {
+        "items": {
+         "type": "number"
+        },
+        "type": "array"
+       },
+       "type": "array"
+      },
+      "type": "object",
+      "title": "Links"
+     },
+     "outside": {
+      "items": {
+       "$ref": "#/components/schemas/OutsideWork"
+      },
+      "type": "array",
+      "title": "Outside"
+     }
+    },
+    "type": "object",
+    "required": [
+     "papers",
+     "relations",
+     "totals",
+     "links",
+     "outside"
+    ],
+    "title": "MapPaperOut"
+   },
+   "MapPapersOut": {
+    "properties": {
+     "papers": {
+      "items": {
+       "$ref": "#/components/schemas/MapPaper"
+      },
+      "type": "array",
+      "title": "Papers"
+     },
+     "links": {
+      "additionalProperties": {
+       "items": {
+        "items": {
+         "type": "number"
+        },
+        "type": "array"
+       },
+       "type": "array"
+      },
+      "type": "object",
+      "title": "Links"
+     },
+     "total": {
+      "type": "integer",
+      "title": "Total"
+     },
+     "groups": {
+      "items": {
+       "$ref": "#/components/schemas/MapGroup"
+      },
+      "type": "array",
+      "title": "Groups"
+     }
+    },
+    "type": "object",
+    "required": [
+     "papers",
+     "links",
+     "total",
+     "groups"
+    ],
+    "title": "MapPapersOut"
+   },
    "MethodologyOut": {
     "properties": {
      "release": {
@@ -3949,6 +4750,16 @@
       "title": "N Candidates",
       "default": 0
      },
+     "n_checked": {
+      "type": "integer",
+      "title": "N Checked",
+      "default": 0
+     },
+     "checked_until": {
+      "type": "string",
+      "title": "Checked Until",
+      "default": ""
+     },
      "hits": {
       "items": {
        "$ref": "#/components/schemas/NoveltyHit"
@@ -4023,6 +4834,49 @@
      "verdict"
     ],
     "title": "NoveltyHit"
+   },
+   "OutsideWork": {
+    "properties": {
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Year"
+     },
+     "cited_by_count": {
+      "type": "integer",
+      "title": "Cited By Count",
+      "default": 0
+     },
+     "n_citing": {
+      "type": "integer",
+      "title": "N Citing",
+      "default": 0
+     },
+     "url": {
+      "type": "string",
+      "title": "Url",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "title",
+     "year",
+     "cited_by_count",
+     "n_citing",
+     "url"
+    ],
+    "title": "OutsideWork"
    },
    "PaperDetail": {
     "properties": {
@@ -4330,11 +5184,6 @@
       "type": "array",
       "title": "Sources"
      },
-     "is_new": {
-      "type": "boolean",
-      "title": "Is New",
-      "default": false
-     },
      "in_collection": {
       "type": "boolean",
       "title": "In Collection",
@@ -4364,7 +5213,6 @@
      "match",
      "match_level",
      "sources",
-     "is_new",
      "in_collection"
     ],
     "title": "PaperHit"
@@ -5647,6 +6495,134 @@
     ],
     "title": "Risk"
    },
+   "RoadmapOut": {
+    "properties": {
+     "key": {
+      "type": "string",
+      "title": "Key"
+     },
+     "query": {
+      "type": "string",
+      "title": "Query"
+     },
+     "order_basis": {
+      "type": "string",
+      "title": "Order Basis"
+     },
+     "n_citations": {
+      "type": "integer",
+      "title": "N Citations",
+      "default": 0
+     },
+     "stages": {
+      "items": {
+       "$ref": "#/components/schemas/RoadmapStage"
+      },
+      "type": "array",
+      "title": "Stages"
+     }
+    },
+    "type": "object",
+    "required": [
+     "key",
+     "query",
+     "order_basis",
+     "n_citations",
+     "stages"
+    ],
+    "title": "RoadmapOut"
+   },
+   "RoadmapStage": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "kind": {
+      "type": "string",
+      "title": "Kind"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "purpose": {
+      "type": "string",
+      "title": "Purpose",
+      "default": ""
+     },
+     "topics": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Topics"
+     },
+     "papers": {
+      "items": {
+       "$ref": "#/components/schemas/ReadingItem"
+      },
+      "type": "array",
+      "title": "Papers"
+     },
+     "subtopic": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Subtopic"
+     },
+     "n_papers": {
+      "type": "integer",
+      "title": "N Papers",
+      "default": 0
+     },
+     "n_open_problems": {
+      "type": "integer",
+      "title": "N Open Problems",
+      "default": 0
+     },
+     "entry": {
+      "type": "string",
+      "title": "Entry",
+      "default": ""
+     },
+     "concepts": {
+      "items": {
+       "$ref": "#/components/schemas/Concept"
+      },
+      "type": "array",
+      "title": "Concepts"
+     },
+     "builds_on": {
+      "items": {
+       "$ref": "#/components/schemas/BuildsOn"
+      },
+      "type": "array",
+      "title": "Builds On"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "kind",
+     "title",
+     "purpose",
+     "topics",
+     "papers",
+     "subtopic",
+     "n_papers",
+     "n_open_problems",
+     "entry",
+     "concepts",
+     "builds_on"
+    ],
+    "title": "RoadmapStage"
+   },
    "Scores": {
     "properties": {
      "evidence": {
@@ -5742,43 +6718,14 @@
       "title": "N Exact Total",
       "default": 0
      },
-     "about_total": {
-      "type": "integer",
-      "title": "About Total",
-      "default": 0
-     },
-     "source_totals": {
-      "additionalProperties": {
-       "type": "integer"
-      },
-      "type": "object",
-      "title": "Source Totals"
-     },
-     "source_status": {
-      "additionalProperties": {
-       "type": "string"
-      },
-      "type": "object",
-      "title": "Source Status"
-     },
      "has_more": {
       "type": "boolean",
       "title": "Has More",
       "default": false
      },
-     "live": {
-      "type": "boolean",
-      "title": "Live",
-      "default": false
-     },
-     "live_seconds": {
-      "type": "number",
-      "title": "Live Seconds",
-      "default": 0.0
-     },
-     "n_found_online": {
+     "n_searched": {
       "type": "integer",
-      "title": "N Found Online",
+      "title": "N Searched",
       "default": 0
      },
      "ambiguous": {
@@ -5803,13 +6750,8 @@
      "n_exact",
      "n_related",
      "n_exact_total",
-     "about_total",
-     "source_totals",
-     "source_status",
      "has_more",
-     "live",
-     "live_seconds",
-     "n_found_online",
+     "n_searched",
      "ambiguous",
      "elapsed_ms"
     ],
@@ -5854,13 +6796,6 @@
       "type": "string",
       "title": "Db",
       "default": ""
-     },
-     "live_sources": {
-      "items": {
-       "type": "string"
-      },
-      "type": "array",
-      "title": "Live Sources"
      }
     },
     "type": "object",
@@ -5870,8 +6805,7 @@
      "tasks",
      "config_path",
      "release_pin",
-     "db",
-     "live_sources"
+     "db"
     ],
     "title": "SettingsOut"
    },
@@ -5987,18 +6921,6 @@
        }
       ]
      },
-     "live_search": {
-      "type": "boolean",
-      "title": "Live Search",
-      "default": false
-     },
-     "live_sources": {
-      "items": {
-       "type": "string"
-      },
-      "type": "array",
-      "title": "Live Sources"
-     },
      "llm": {
       "$ref": "#/components/schemas/LLMStatus"
      },
@@ -6035,8 +6957,6 @@
      "loading",
      "error",
      "release",
-     "live_search",
-     "live_sources",
      "llm",
      "persistence",
      "persistence_error",
@@ -6501,11 +7421,6 @@
       "title": "In Collection",
       "default": true
      },
-     "is_new": {
-      "type": "boolean",
-      "title": "Is New",
-      "default": false
-     },
      "sim": {
       "anyOf": [
        {
@@ -6537,7 +7452,6 @@
      "cited_by_count",
      "url",
      "in_collection",
-     "is_new",
      "sim",
      "subtopic",
      "micro"

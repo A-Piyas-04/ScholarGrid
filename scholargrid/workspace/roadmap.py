@@ -56,7 +56,7 @@ def order_subtopics(subs: List[Subtopic], ws: TopicWorkspace, pairs: List[Tuple[
         lead = ((flow.T - flow) / (flow + flow.T + _SMOOTH)).sum(axis=1)
         order, basis = np.lexsort((age, -np.round(lead, 3))), "citations"
     else:
-        order, basis = np.lexsort(([-s.size for s in subs], age)), "dates"
+        order, basis = np.lexsort((np.array([-s.size for s in subs]), age)), "dates"
     return [subs[int(i)] for i in order], flow[np.ix_(order, order)], basis
 
 

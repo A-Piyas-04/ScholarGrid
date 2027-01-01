@@ -61,9 +61,8 @@ export default function AboutPage() {
                     Citations and references come from OpenAlex, which matched {pct(enr.match_rate)} of papers.
                   </p>
                   <p>
-                    Search, topic maps and the assistant also ask arXiv, OpenAlex and Semantic Scholar live, so you see newer and
-                    older papers too. Those papers are marked <em>found online</em>; they have no area, trend or extracted
-                    problems.
+                    Everything you search, map or ask is answered from this stored collection. ScholarGrid doesn&apos;t look for
+                    papers online, so work published after {fmtDate(r.date_to)} isn&apos;t here yet.
                   </p>
                   {r.stale ? <p>This release is {r.data_age_days} days old.</p> : null}
                 </div>
@@ -75,7 +74,7 @@ export default function AboutPage() {
                   {[
                     ["Search", `Each paper's title and abstract is turned into a vector with ${String(params.embedding?.model_name ?? r.embedding_model)}. A query is matched by meaning (vectors), by keywords (BM25) and by exact phrase, and the rankings are fused. Known acronyms are expanded both ways.`],
                     ["Research areas", `Vectors are reduced with ${String((d.backends as Record<string, unknown>).reduce ?? "UMAP")} and grouped with ${String((d.backends as Record<string, unknown>).cluster ?? "HDBSCAN")}. Names come from the most distinctive terms in each group. Papers that fit no group stay unclustered.`],
-                    ["Topic maps", "Your topic's most relevant papers (collection plus live sources) are re-grouped into 4 to 12 sub-topics. An AI writes plain-language names, summaries and key terms from the most typical papers; without AI you see keyword labels."],
+                    ["Topic maps", "Your topic's most relevant papers are re-grouped into 4 to 12 sub-topics. An AI writes plain-language names, summaries and key terms from the most typical papers; without AI you see keyword labels."],
                     ["Read first", "Surveys are recognised from titles and abstracts. Foundations are the works most often cited by the topic's papers (from OpenAlex references), including older papers outside the collection. Recent and frontier picks use citation rate and centrality."],
                     ["Open problems", "Built from what authors write in limitations and future-work sections (verified quotes), from method and problem pairs that never co-occur although they plausibly fit, from narrow evaluations, conflicting results and missing citation links. Each card is checked against recent papers before it is shown."],
                     ["Plans and briefs", "An AI drafts them from numbered evidence papers only. Citations to anything else are removed, and plans are checked for grounded baselines and datasets and a realistic timeline."],
@@ -145,7 +144,6 @@ export default function AboutPage() {
                   <div><dt className="inline">Unclustered papers: </dt><dd className="inline text-ink-2">{fmtInt(Number(cov.noise ?? 0))}</dd></div>
                   <div><dt className="inline">Similarity and citation links: </dt><dd className="inline text-ink-2">{fmtInt(Number(cov.edges ?? 0))}</dd></div>
                   <div><dt className="inline">Stated open problems extracted: </dt><dd className="inline text-ink-2">{fmtInt(Number(cov.stated_problems ?? 0))}</dd></div>
-                  <div><dt className="inline">Papers found online and stored: </dt><dd className="inline text-ink-2">{fmtInt(Number(cov.live_store_papers ?? 0))}</dd></div>
                 </dl>
                 <p className="mt-4">
                   Releases, models and quota live on the <Link href="/settings" className="text-pen underline">settings page</Link>.

@@ -16,7 +16,6 @@ import type { Brief, BriefPoint, JobStarted } from "@/lib/types";
 const STEPS = [
   "Planning the searches…",
   "Searching the analysed collection…",
-  "Checking arXiv, OpenAlex and Semantic Scholar for newer papers…",
   "Reading the most relevant papers…",
   "Writing the brief with citations…",
   "Checking the citations…",
@@ -25,7 +24,6 @@ const STEPS = [
 const TOOL_NAMES: Record<string, string> = {
   plan_searches: "Planned searches",
   search_collection: "Searched the collection",
-  search_live: "Searched live sources",
   paper_details: "Read paper details",
 };
 
@@ -162,7 +160,7 @@ function BriefView({ brief }: { brief: Brief }) {
               <p className="mt-0.5 text-xs text-muted">
                 {e.year ?? "n.d."}
                 {e.cited_by_count ? `, ${fmtInt(e.cited_by_count)} citations` : ""}
-                {!e.in_collection ? ", found online" : ""}
+                {!e.in_collection ? ", outside the collection" : ""}
               </p>
               {e.problems.length ? (
                 <p className="serif mt-1 text-sm text-ink-2">“<span className="mark">{e.problems[0].quote || e.problems[0].statement}</span>”</p>
@@ -180,7 +178,6 @@ function AskPage() {
   const router = useRouter();
   const q = sp.get("q") ?? "";
   const [text, setText] = useState(q);
-  const [live, setLive] = useState(true);
   const [key, setKey] = useState<string | null>(null);
   const [brief, setBrief] = useState<Brief | null>(null);
   const status = useStatus();
@@ -196,8 +193,7 @@ function AskPage() {
     setText(q);
     setBrief(null);
     setKey(null);
-    if (q.trim().length >= 5) start(() => api.post<JobStarted>("/assistant/brief", { question: q, use_live: live }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (q.trim().length >= 5) start(() => api.post<JobStarted>("/assistant/brief", { question: q }));
   }, [q, start]);
 
   const running = build.state.phase === "running" || build.state.phase === "starting";
@@ -236,12 +232,6 @@ function AskPage() {
           <Button type="submit" variant="primary" disabled={text.trim().length < 5} loading={running}>
             Write a brief
           </Button>
-          {status.data?.live_search ? (
-            <label className="flex items-center gap-2 text-sm text-ink-2">
-              <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} className="size-4 accent-[var(--pen)]" />
-              Include papers found online
-            </label>
-          ) : null}
           {status.data && !status.data.llm.available ? (
             <span className="text-sm text-amber">No AI provider is available, so briefs list papers instead of summarising.</span>
           ) : null}

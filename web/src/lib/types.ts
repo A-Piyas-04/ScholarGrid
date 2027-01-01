@@ -37,6 +37,16 @@ export type ReleaseRow = S["ReleaseRow"];
 export type Methodology = S["MethodologyOut"];
 export type JudgeQuery = S["JudgeQuery"];
 export type JudgePool = S["JudgePool"];
+export type GapBrowse = S["GapBrowseOut"];
+export type GapListItem = S["GapListItem"];
+export type Roadmap = S["RoadmapOut"];
+export type RoadmapStage = S["RoadmapStage"];
+export type MapOverview = S["MapOut"];
+export type MapArea = S["MapArea"];
+export type MapPaper = S["MapPaper"];
+export type MapGroup = S["MapGroup"];
+export type MapPapers = S["MapPapersOut"];
+export type MapPaperDetail = S["MapPaperOut"];
 
 export type GapTypes = Record<string, { label: string; help: string }>;
 
@@ -75,54 +85,4 @@ export interface Brief {
   created_at: number;
   coverage: { n_papers: number; n_cited: number; n_collection: number; n_live: number; live_used: boolean };
   markdown: string;
-}
-
-export interface MapPaper {
-  i: number;
-  id: string;
-  t: string;
-  au: string;
-  d: string;
-  c: number;
-  cat: string;
-  x: number;
-  y: number;
-  ci: number;
-  rf: number;
-  v: string;
-  ab: string;
-}
-
-export interface MapArea {
-  id: number;
-  name: string;
-  color: string;
-  size: number;
-  rc?: number;
-  x?: number;
-  y?: number;
-}
-
-export type MapEdge = [number, number, number] | [number, number, number, number];
-
-export interface MapPayload {
-  version: string;
-  papers: MapPaper[];
-  edges: MapEdge[];
-  neighbors: Record<string, [number, number][]>;
-  areas: MapArea[];
-  areaEdges: [number, number, number][];
-  categories: [string, number][];
-  sizeBy: "citations" | "links";
-  corpusTotal: number;
-  renderedTotal: number;
-  maxAreaPapers: number;
-}
-
-export interface MapHighlight {
-  query: string;
-  items: [number, number][];
-  extra: MapPaper[];
-  ambiguous: boolean;
-  degraded: boolean;
 }

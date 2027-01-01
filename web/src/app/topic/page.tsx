@@ -2,21 +2,21 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { FolderPlus, RefreshCw } from "lucide-react";
+import { ArrowRight, FolderPlus, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useMemo, useState } from "react";
-import { MonthlyBars } from "@/components/charts";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { GapCardView } from "@/components/gap";
 import { Highlighted, SavePaperButton } from "@/components/paper";
-import { ReadingPath } from "@/components/reading";
+import { MapExplorer } from "@/components/map/MapExplorer";
+import { RoadmapView } from "@/components/roadmap";
 import { Container } from "@/components/shell";
-import { Button, Callout, EmptyState, ErrorState, JobProgress, ListSkeleton, Select, Tag } from "@/components/ui";
+import { Button, Callout, EmptyState, ErrorState, JobProgress, LinkButton, ListSkeleton, Select, Tag } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { fmtDate, fmtInt, paperHref, plural } from "@/lib/format";
 import { useBuild } from "@/lib/hooks";
 import { useProject, useToast } from "@/lib/project";
-import type { GapCard, GapsResult, Job, JobStarted, Subtopic, Workspace, WsPaper } from "@/lib/types";
+import type { GapCard, GapsResult, Job, JobStarted, Roadmap, Workspace, WsPaper } from "@/lib/types";
 
 const BUILD_STEPS = [
   "Finding papers…",
@@ -33,131 +33,20 @@ const GAP_STEPS = [
 ];
 
 const TABS = [
-  { id: "map", label: "Sub-topics" },
-  { id: "read", label: "Read first" },
+  { id: "roadmap", label: "Roadmap" },
+  { id: "map", label: "Map" },
+  { id: "papers", label: "Papers" },
   { id: "problems", label: "Open problems" },
-  { id: "papers", label: "All papers" },
+  { id: "plan", label: "Plan" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
-// ---------------------------------------------------------------------------
-// Sub-topics
-// ---------------------------------------------------------------------------
-function SubtopicOutline({ ws, selected, onSelect }: { ws: Workspace; selected: number | null; onSelect: (id: number) => void }) {
-  const top = ws.subtopics.filter((s) => s.parent === null);
-  const max = Math.max(...top.map((s) => s.size), 1);
-  return (
-    <nav aria-label="Sub-topics">
-      <ul className="space-y-0.5">
-        {top.map((s) => (
-          <li key={s.id}>
-            <button
-              onClick={() => onSelect(s.id)}
-              aria-current={selected === s.id ? "true" : undefined}
-              className={clsx(
-                "w-full rounded-[8px] px-3 py-2.5 text-left transition-colors",
-                selected === s.id ? "bg-pen-soft" : "hover:bg-surface-2",
-              )}
-            >
-              <span className={clsx("block font-medium leading-snug", selected === s.id ? "text-pen" : "text-ink")}>{s.name}</span>
-              <span className="mt-1.5 flex items-center gap-2 text-xs text-muted">
-                <span className="h-1 flex-1 rounded-full bg-surface-2">
-                  <span className="block h-1 rounded-full bg-pen/50" style={{ width: `${(s.size / max) * 100}%` }} />
-                </span>
-                <span className="tabular">{s.size} papers</span>
-                {s.recently_active ? <span className="text-verd">active</span> : null}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  );
-}
-
-function SubtopicDetail({ ws, sub, topic }: { ws: Workspace; sub: Subtopic; topic: string }) {
-  const children = ws.subtopics.filter((s) => s.parent === sub.id);
-  const byId = useMemo(() => new Map(ws.papers.map((p) => [p.paper_id, p])), [ws.papers]);
-  const reps = sub.representative.map((id) => byId.get(id)).filter(Boolean) as WsPaper[];
-  const facets = Object.entries(sub.top_facets ?? {}).filter(([, v]) => v.length);
-  return (
-    <div className="min-w-0">
-      <h2 className="serif text-[1.875rem] leading-tight text-ink">{sub.name}</h2>
-      <p className="mt-1 text-sm text-muted">
-        {plural(sub.size, "paper")}
-        {sub.n_collection < sub.size ? `, ${sub.size - sub.n_collection} found online` : ""}
-        {sub.n_open_problems ? `, ${plural(sub.n_open_problems, "open problem")} stated by authors` : ""}
-        {sub.name !== sub.keyword_label ? `. Keywords: ${sub.keywords.slice(0, 5).join(", ")}` : ""}
-      </p>
-      {sub.summary ? <p className="prose-read mt-4">{sub.summary}</p> : null}
-      {!sub.summary && sub.keywords.length ? (
-        <p className="mt-4 text-[0.9375rem] text-ink-2">Main terms: {sub.keywords.join(", ")}.</p>
-      ) : null}
-      {sub.beginner_entry ? (
-        <div className="mt-5 rounded-[10px] border border-verd/25 bg-verd-soft px-4 py-3">
-          <p className="text-sm font-semibold text-verd">Where a beginner could start</p>
-          <p className="mt-0.5 text-[0.9375rem] text-ink-2">{sub.beginner_entry}</p>
-        </div>
-      ) : null}
-      {sub.key_concepts.length ? (
-        <section className="mt-7">
-          <h3 className="text-sm font-semibold text-ink">Terms to know</h3>
-          <dl className="mt-2 grid gap-x-8 gap-y-3 sm:grid-cols-2">
-            {sub.key_concepts.map((c) => (
-              <div key={c.term}>
-                <dt className="font-medium text-ink">{c.term}</dt>
-                <dd className="text-[0.9375rem] text-muted">{c.meaning}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      ) : null}
-      <section className="mt-7 grid gap-8 md:grid-cols-[1fr_15rem]">
-        <MonthlyBars series={sub.monthly} label="Papers per month in this sub-topic" />
-        <div className="text-sm">
-          <p className="text-muted">Share from the last 12 months</p>
-          <p className="serif mt-1 text-[1.75rem] leading-none text-ink tabular">{Math.round(sub.recent_share * 100)}%</p>
-          <p className="mt-1 text-muted">{sub.recently_active ? "Active right now." : "Steady or quieter lately."}</p>
-        </div>
-      </section>
-      {facets.length ? (
-        <section className="mt-7">
-          <h3 className="text-sm font-semibold text-ink">Common in these papers</h3>
-          <dl className="mt-2 grid gap-x-8 gap-y-2 sm:grid-cols-2">
-            {facets.slice(0, 4).map(([k, vals]) => (
-              <div key={k}>
-                <dt className="text-sm capitalize text-muted">{k}s</dt>
-                <dd className="text-[0.9375rem] text-ink-2">{vals.map((v) => `${v[0]} (${v[1]})`).join(", ")}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      ) : null}
-      {children.length ? (
-        <section className="mt-7">
-          <h3 className="text-sm font-semibold text-ink">Inside this sub-topic</h3>
-          <ul className="mt-2 grid gap-3 sm:grid-cols-2">
-            {children.map((c) => (
-              <li key={c.id} className="rounded-[10px] border border-line px-4 py-3">
-                <p className="font-medium text-ink">{c.name}</p>
-                <p className="mt-0.5 text-sm text-muted">{plural(c.size, "paper")}</p>
-                {c.summary ? <p className="mt-1.5 text-[0.9375rem] text-ink-2">{c.summary}</p> : null}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-      <section className="mt-8">
-        <h3 className="text-sm font-semibold text-ink">Most typical papers</h3>
-        <ul className="mt-1 divide-y divide-line">
-          {reps.map((p) => (
-            <WsPaperRow key={p.paper_id} p={p} topic={topic} />
-          ))}
-        </ul>
-      </section>
-    </div>
-  );
-}
+/** What to do after each section. The roadmap ends with its own button. */
+const NEXT: Partial<Record<TabId, { to: TabId; label: string; note: string }>> = {
+  map: { to: "papers", label: "Browse the papers", note: "Seen how the papers connect? Read and save the ones that matter to you." },
+  papers: { to: "problems", label: "Find open problems", note: "Ready to look for something nobody has solved?" },
+  problems: { to: "plan", label: "Plan a first project", note: "Found a problem you like? Turn it into a plan." },
+};
 
 function WsPaperRow({ p, topic, terms }: { p: WsPaper; topic: string; terms?: string[] }) {
   const external = !p.in_collection && p.url && !/^\d{4}\./.test(p.paper_id);
@@ -176,7 +65,6 @@ function WsPaperRow({ p, topic, terms }: { p: WsPaper; topic: string; terms?: st
         <p className="mt-0.5 flex flex-wrap gap-x-3 text-sm text-muted">
           <span>{fmtDate(p.date)}</span>
           {p.cited_by_count ? <span className="tabular">{fmtInt(p.cited_by_count)} citations</span> : null}
-          {p.is_new ? <span className="text-amber">found online</span> : null}
         </p>
         {p.abstract ? (
           <p className="mt-1.5 max-w-[78ch] text-[0.9375rem] leading-relaxed text-ink-2">
@@ -195,46 +83,34 @@ function WsPaperRow({ p, topic, terms }: { p: WsPaper; topic: string; terms?: st
   );
 }
 
-function SubtopicsTab({ ws, topic }: { ws: Workspace; topic: string }) {
-  const top = ws.subtopics.filter((s) => s.parent === null);
-  const [sel, setSel] = useState<number | null>(top[0]?.id ?? null);
-  const sub = ws.subtopics.find((s) => s.id === sel) ?? top[0];
-  if (!top.length)
-    return (
-      <EmptyState title="Too few papers to group">
-        Only {ws.papers.length} papers matched. Try a broader phrase, or search instead.
-      </EmptyState>
-    );
-  return (
-    <div className="grid gap-10 lg:grid-cols-[19rem_1fr]">
-      <div className="lg:sticky lg:top-24 lg:self-start">
-        <p className="mb-2 px-3 text-sm text-muted">
-          {top.length} sub-topics, largest first
-        </p>
-        <SubtopicOutline ws={ws} selected={sub?.id ?? null} onSelect={setSel} />
-      </div>
-      {sub ? <SubtopicDetail ws={ws} sub={sub} topic={topic} /> : null}
-    </div>
-  );
+function RoadmapTab({ ws, onOpen }: { ws: Workspace; onOpen: (tab: TabId, subtopic?: number) => void }) {
+  const road = useQuery({ queryKey: ["roadmap", ws.key], queryFn: () => api.get<Roadmap>(`/topics/${ws.key}/roadmap`), staleTime: Infinity });
+  if (road.isError) return <ErrorState error={road.error} title="The roadmap didn't load" onRetry={() => road.refetch()} />;
+  if (!road.data) return <ListSkeleton rows={4} />;
+  return <RoadmapView road={road.data} ws={ws} onOpen={onOpen} />;
 }
 
 // ---------------------------------------------------------------------------
 // Open problems
 // ---------------------------------------------------------------------------
-function ProblemsTab({ ws }: { ws: Workspace }) {
-  const qc = useQueryClient();
-  const { push } = useToast();
-  const gaps = useQuery({
-    queryKey: ["gaps", ws.key],
+function useGaps(key: string) {
+  return useQuery({
+    queryKey: ["gaps", key],
     queryFn: async () => {
       try {
-        return await api.get<GapsResult>(`/topics/${ws.key}/gaps`);
+        return await api.get<GapsResult>(`/topics/${key}/gaps`);
       } catch (e) {
         if (e instanceof ApiError && e.status === 404) return null;
         throw e;
       }
     },
   });
+}
+
+function ProblemsTab({ ws }: { ws: Workspace }) {
+  const qc = useQueryClient();
+  const { push } = useToast();
+  const gaps = useGaps(ws.key);
   const build = useBuild(() => qc.invalidateQueries({ queryKey: ["gaps", ws.key] }));
   const [recheckId, setRecheckId] = useState<string | null>(null);
   const recheck = useBuild<GapCard>((_, card) => {
@@ -330,7 +206,7 @@ function ProblemsTab({ ws }: { ws: Workspace }) {
       {data.area_cards.length ? (
         <section>
           <h2 className="serif text-[1.5rem] text-ink">From the wider area</h2>
-          <p className="mt-1 text-[0.9375rem] text-muted">Problems found offline for the research areas this topic sits in.</p>
+          <p className="mt-1 text-[0.9375rem] text-muted">Problems already found for the research areas this topic sits in.</p>
           <div className="mt-4 space-y-5">
             {data.area_cards.map((c) => (
               <GapCardView key={c.id} card={c} topic={ws.query} planHref={`/plan?ws=${ws.key}&gap=${c.id}`} />
@@ -356,9 +232,43 @@ function ProblemsTab({ ws }: { ws: Workspace }) {
 // ---------------------------------------------------------------------------
 // Papers
 // ---------------------------------------------------------------------------
-function PapersTab({ ws, topic }: { ws: Workspace; topic: string }) {
+function PlanTab({ ws, onOpen }: { ws: Workspace; onOpen: (tab: TabId) => void }) {
+  const gaps = useGaps(ws.key);
+  if (gaps.isLoading) return <ListSkeleton rows={2} />;
+  if (gaps.isError) return <ErrorState error={gaps.error} onRetry={() => gaps.refetch()} />;
+  const cards = gaps.data ? [...gaps.data.cards, ...gaps.data.area_cards].slice(0, 8) : [];
+  if (!cards.length)
+    return (
+      <EmptyState title="Choose an open problem first" action={<Button variant="primary" onClick={() => onOpen("problems")}>Go to open problems</Button>}>
+        A plan starts from one problem. Find the open problems of this topic, then come back to turn one into a first project.
+      </EmptyState>
+    );
+  return (
+    <div className="max-w-[860px]">
+      <h2 className="serif text-[1.875rem] leading-tight text-ink">Which problem do you want to plan?</h2>
+      <p className="mt-2 max-w-[66ch] text-ink-2">
+        You get a starter plan with a research question, baselines, datasets, milestones and risks, which you can edit and show to a supervisor.
+      </p>
+      <ul className="mt-6 divide-y divide-line border-y border-line">
+        {cards.map((c) => (
+          <li key={c.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+            <div className="min-w-0">
+              <p className="serif text-[1.125rem] leading-snug text-ink">{c.title}</p>
+              <p className="mt-0.5 text-sm text-muted">
+                {c.confidence} confidence, {c.feasibility} feasibility{c.beginner_friendly ? ", good first project" : ""}
+              </p>
+            </div>
+            <LinkButton href={`/plan?ws=${ws.key}&gap=${c.id}`} size="sm" className="shrink-0 self-start">Plan this <ArrowRight className="size-4" aria-hidden /></LinkButton>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function PapersTab({ ws, topic, initialSub }: { ws: Workspace; topic: string; initialSub: string | null }) {
   const top = ws.subtopics.filter((s) => s.parent === null);
-  const [sub, setSub] = useState<string>("all");
+  const [sub, setSub] = useState<string>(initialSub ?? "all");
   const [order, setOrder] = useState<"relevance" | "newest" | "cited">("relevance");
   const [limit, setLimit] = useState(40);
   const papers = useMemo(() => {
@@ -412,7 +322,8 @@ function PapersTab({ ws, topic }: { ws: Workspace; topic: string }) {
 function TopicView({ query }: { query: string }) {
   const router = useRouter();
   const sp = useSearchParams();
-  const tab = (sp.get("tab") as TabId) || "map";
+  const asked = sp.get("tab");
+  const tab: TabId = TABS.find((t) => t.id === asked)?.id ?? "roadmap";
   const qc = useQueryClient();
   const [key, setKey] = useState<string | null>(null);
   const [fullOverview, setFullOverview] = useState(false);
@@ -440,7 +351,13 @@ function TopicView({ query }: { query: string }) {
     staleTime: Infinity,
   });
 
-  const setTab = (t: TabId) => router.replace(`/topic?q=${encodeURIComponent(query)}&tab=${t}`, { scroll: false });
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const setTab = (t: TabId, subtopic?: number) => {
+    router.replace(`/topic?q=${encodeURIComponent(query)}&tab=${t}${subtopic != null ? `&sub=${subtopic}` : ""}`, { scroll: false });
+    // Coming from far down one section, start the next one at its top.
+    const top = tabsRef.current?.getBoundingClientRect().top ?? 0;
+    if (top < 70) window.scrollTo({ top: window.scrollY + top - 64 });
+  };
 
   if (build.state.phase === "error")
     return (
@@ -458,8 +375,8 @@ function TopicView({ query }: { query: string }) {
         <h1 className="serif mb-6 mt-1 text-[2.25rem] leading-tight text-ink">{query}</h1>
         {ws.isError ? <ErrorState error={ws.error} /> : <JobProgress job={job} steps={BUILD_STEPS} label="Checking for a saved map…" />}
         <p className="mt-4 text-sm text-muted">
-          The first time takes up to a minute: it searches the collection and live sources, groups the papers and asks the
-          AI for plain-language summaries. After that it opens instantly.
+          The first time takes up to a minute while the papers are grouped and described in plain language. After that it opens
+          instantly.
         </p>
       </div>
     );
@@ -467,7 +384,6 @@ function TopicView({ query }: { query: string }) {
 
   const w = ws.data;
   const top = w.subtopics.filter((s) => s.parent === null);
-  const nLive = Number(w.stats?.n_live ?? 0);
   const saveAsProject = async () => {
     const p = await createProject(query.charAt(0).toUpperCase() + query.slice(1), query);
     push({ tone: "ok", text: `Created “${p.title}”. Saved items go there now.`, href: `/projects/${p.id}`, hrefLabel: "Open" });
@@ -477,8 +393,7 @@ function TopicView({ query }: { query: string }) {
     <>
       <header className="mb-8">
         <p className="text-sm text-muted">
-          Topic map: {plural(w.papers.length, "paper")}
-          {nLive ? `, ${nLive} found online` : ""}, {top.length} sub-topics
+          {plural(w.papers.length, "paper")} in {plural(top.length, "sub-topic")}
         </p>
         <h1 className="serif mt-1 text-[2.5rem] leading-[1.08] tracking-[-0.015em] text-ink md:text-[3rem]">{w.query}</h1>
         {w.overview.summary ? (
@@ -488,14 +403,6 @@ function TopicView({ query }: { query: string }) {
             <button onClick={() => setFullOverview((v) => !v)} className="mt-1 text-sm font-medium text-pen underline underline-offset-2" aria-expanded={fullOverview}>
               {fullOverview ? "Show less" : "Read the full overview"}
             </button>
-          </div>
-        ) : null}
-        {w.overview.prerequisites.length ? (
-          <div className="mt-4 flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-sm font-semibold text-ink">Know these first:</span>
-            {w.overview.prerequisites.map((p) => (
-              <Tag key={p} tone="plain">{p}</Tag>
-            ))}
           </div>
         ) : null}
         <div className="mt-5 flex flex-wrap gap-2">
@@ -517,8 +424,8 @@ function TopicView({ query }: { query: string }) {
         ) : null}
       </header>
 
-      <div role="tablist" aria-label="Topic sections" className="sticky top-16 z-30 -mx-4 mb-8 flex gap-1 overflow-x-auto border-b border-line bg-paper/95 px-4 backdrop-blur md:mx-0 md:px-0">
-        {TABS.map((t) => (
+      <div ref={tabsRef} role="tablist" aria-label="Topic sections" className="sticky top-16 z-30 -mx-4 mb-8 flex gap-1 overflow-x-auto border-b border-line bg-paper/95 px-4 backdrop-blur md:mx-0 md:px-0">
+        {TABS.map((t, i) => (
           <button
             key={t.id}
             role="tab"
@@ -529,28 +436,27 @@ function TopicView({ query }: { query: string }) {
               tab === t.id ? "border-pen text-pen" : "border-transparent text-muted hover:text-ink",
             )}
           >
+            <span className={clsx("mr-1.5 font-normal tabular", tab === t.id ? "text-pen" : "text-muted")}>{i + 1}</span>
             {t.label}
-            {t.id === "read" && w.reading_path.length ? <span className="ml-1.5 font-normal text-faint tabular">{w.reading_path.length}</span> : null}
           </button>
         ))}
       </div>
 
-      {tab === "map" ? <SubtopicsTab ws={w} topic={query} /> : null}
-      {tab === "read" ? (
-        w.reading_path.length ? (
-          <div className="max-w-[860px]">
-            <p className="mb-8 max-w-[68ch] text-[1.0625rem] text-ink-2">
-              A reading order for “{w.query}”, built from what the papers here cite and how recent and central they are.
-              {Number(w.stats?.reference_coverage ?? 0) < 0.3 ? " Reference data is thin for this topic, so foundations may be missing." : ""}
-            </p>
-            <ReadingPath items={w.reading_path} topic={query} />
-          </div>
-        ) : (
-          <EmptyState title="No reading path yet">There wasn&apos;t enough citation data to build one. Try the sub-topics&apos; typical papers.</EmptyState>
-        )
+      <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab)!.label}>
+        {tab === "roadmap" ? <RoadmapTab ws={w} onOpen={setTab} /> : null}
+        {tab === "map" ? (
+          <MapExplorer topicKey={w.key} topicName={w.query} className="h-[calc(100dvh-9.5rem)] min-h-[560px] overflow-hidden rounded-[14px] border border-line" />
+        ) : null}
+        {tab === "papers" ? <PapersTab key={sp.get("sub") ?? "all"} ws={w} topic={query} initialSub={sp.get("sub")} /> : null}
+        {tab === "problems" ? <ProblemsTab ws={w} /> : null}
+        {tab === "plan" ? <PlanTab ws={w} onOpen={setTab} /> : null}
+      </div>
+      {NEXT[tab] ? (
+        <div className="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-6">
+          <p className="text-muted">{NEXT[tab].note}</p>
+          <Button onClick={() => setTab(NEXT[tab]!.to)}>{NEXT[tab].label} <ArrowRight className="size-4" aria-hidden /></Button>
+        </div>
       ) : null}
-      {tab === "problems" ? <ProblemsTab ws={w} /> : null}
-      {tab === "papers" ? <PapersTab ws={w} topic={query} /> : null}
     </>
   );
 }

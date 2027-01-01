@@ -6,7 +6,7 @@ import { Bookmark, BookmarkCheck, ChevronDown, ExternalLink, RefreshCw } from "l
 import Link from "next/link";
 import { useState } from "react";
 import { api } from "@/lib/api";
-import { ago, paperHref } from "@/lib/format";
+import { ago, fmtDate, fmtInt, paperHref } from "@/lib/format";
 import { useProject } from "@/lib/project";
 import type { GapCard, GapTypes } from "@/lib/types";
 import { buttonClass, Tag } from "./ui";
@@ -175,11 +175,9 @@ export function GapCardView({
               <p className="mt-1 text-[0.9375rem] text-ink-2">
                 {nov.help}
                 {card.novelty?.checked_at ? ` Checked ${ago(card.novelty.checked_at)}` : ""}
-                {card.novelty?.scope && card.novelty.scope !== "none"
-                  ? card.novelty.scope === "collection+live"
-                    ? " against the collection and live sources."
-                    : " against the analysed collection."
-                  : ""}
+                {card.novelty?.n_checked
+                  ? ` against ${fmtInt(card.novelty.n_checked)} papers${card.novelty.checked_until ? ` published up to ${fmtDate(card.novelty.checked_until)}` : ""}.`
+                  : card.novelty?.checked_at ? " against the collection." : ""}
               </p>
               {card.novelty?.hits?.length ? (
                 <ul className="mt-2 space-y-2">

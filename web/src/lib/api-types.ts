@@ -235,6 +235,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/topics/{key}/roadmap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Roadmap */
+        get: operations["get_roadmap_api_topics__key__roadmap_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/gaps/types": {
         parameters: {
             query?: never;
@@ -244,6 +261,43 @@ export interface paths {
         };
         /** Gap Types */
         get: operations["gap_types_api_gaps_types_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/gaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Browse Gaps
+         * @description Ready-made open problems for the whole collection, filtered. ``confidence=medium`` means medium or high.
+         */
+        get: operations["browse_gaps_api_gaps_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/gaps/card/{gap_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gap Card */
+        get: operations["gap_card_api_gaps_card__gap_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -661,8 +715,65 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Map Payload */
-        get: operations["map_payload_api_map_get"];
+        /** Map Areas */
+        get: operations["map_areas_api_map_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/map/area/{cid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Map Area
+         * @description The area's most-cited papers plus its newest ones, so recent work without citations is visible too.
+         */
+        get: operations["map_area_api_map_area__cid__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/map/topic/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Map Topic */
+        get: operations["map_topic_api_map_topic__key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/map/paper": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Map Paper
+         * @description The paper, its related papers by relation (strongest or most cited first) and the links among them.
+         */
+        get: operations["map_paper_api_map_paper_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -680,8 +791,7 @@ export interface paths {
         };
         /**
          * Map Search
-         * @description Matches as ``[payload index, score]``; matches outside the sample are returned in ``extra`` with
-         *     indices continuing after the payload's papers, in the same order.
+         * @description Matching papers, best first.
          */
         get: operations["map_search_api_map_search_get"];
         put?: never;
@@ -1052,15 +1162,19 @@ export interface components {
             /** Question */
             question: string;
             /**
-             * Use Live
-             * @default true
-             */
-            use_live: boolean;
-            /**
              * Max Papers
              * @default 12
              */
             max_papers: number;
+        };
+        /** BuildsOn */
+        BuildsOn: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** N */
+            n: number;
         };
         /** ByokIn */
         ByokIn: {
@@ -1160,6 +1274,37 @@ export interface components {
              */
             compared_to: string;
         };
+        /** GapArea */
+        GapArea: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /**
+             * Field
+             * @default
+             */
+            field: string;
+            /** N */
+            n: number;
+        };
+        /** GapBrowseOut */
+        GapBrowseOut: {
+            /** Total */
+            total: number;
+            /** Total All */
+            total_all: number;
+            /** Items */
+            items: components["schemas"]["GapListItem"][];
+            /** Fields */
+            fields: components["schemas"]["GapField"][];
+            /** Areas */
+            areas: components["schemas"]["GapArea"][];
+            /** Types */
+            types: {
+                [key: string]: number;
+            };
+        };
         /** GapCard */
         GapCard: {
             /** Id */
@@ -1237,6 +1382,26 @@ export interface components {
              * @default 1
              */
             version: number;
+        };
+        /** GapField */
+        GapField: {
+            /** Name */
+            name: string;
+            /** N */
+            n: number;
+        };
+        /** GapListItem */
+        GapListItem: {
+            card: components["schemas"]["GapCard"];
+            /** Area Id */
+            area_id: number | null;
+            /** Area Name */
+            area_name: string;
+            /**
+             * Field
+             * @default
+             */
+            field: string;
         };
         /** GapPatch */
         GapPatch: {
@@ -1426,6 +1591,110 @@ export interface components {
             /** Providers */
             providers: string[];
         };
+        /** MapArea */
+        MapArea: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Color */
+            color: string;
+            /** Size */
+            size: number;
+            /**
+             * Field
+             * @default
+             */
+            field: string;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /** MapGroup */
+        MapGroup: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Color */
+            color: string;
+            /** Size */
+            size: number;
+        };
+        /** MapOut */
+        MapOut: {
+            /** Version */
+            version: string;
+            /** Areas */
+            areas: components["schemas"]["MapArea"][];
+            /** Area Links */
+            area_links: {
+                [key: string]: number[][];
+            };
+            /** Links */
+            links: {
+                [key: string]: number;
+            };
+            /** N Papers */
+            n_papers: number;
+        };
+        /** MapPaper */
+        MapPaper: {
+            /** Id */
+            id: string;
+            /** T */
+            t: string;
+            /** Au */
+            au: string;
+            /** D */
+            d: string;
+            /** C */
+            c: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Ci */
+            ci: number;
+            /**
+             * G
+             * @default -1
+             */
+            g: number;
+        };
+        /** MapPaperOut */
+        MapPaperOut: {
+            /** Papers */
+            papers: components["schemas"]["MapPaper"][];
+            /** Relations */
+            relations: {
+                [key: string]: number[][];
+            };
+            /** Totals */
+            totals: {
+                [key: string]: number;
+            };
+            /** Links */
+            links: {
+                [key: string]: number[][];
+            };
+            /** Outside */
+            outside: components["schemas"]["OutsideWork"][];
+        };
+        /** MapPapersOut */
+        MapPapersOut: {
+            /** Papers */
+            papers: components["schemas"]["MapPaper"][];
+            /** Links */
+            links: {
+                [key: string]: number[][];
+            };
+            /** Total */
+            total: number;
+            /** Groups */
+            groups: components["schemas"]["MapGroup"][];
+        };
         /** MethodologyOut */
         MethodologyOut: {
             release: components["schemas"]["ReleaseInfo"];
@@ -1494,6 +1763,16 @@ export interface components {
              * @default 0
              */
             n_candidates: number;
+            /**
+             * N Checked
+             * @default 0
+             */
+            n_checked: number;
+            /**
+             * Checked Until
+             * @default
+             */
+            checked_until: string;
             /** Hits */
             hits?: components["schemas"]["NoveltyHit"][];
             /**
@@ -1536,6 +1815,28 @@ export interface components {
              * @default 0
              */
             score: number;
+        };
+        /** OutsideWork */
+        OutsideWork: {
+            /** Title */
+            title: string;
+            /** Year */
+            year: number | null;
+            /**
+             * Cited By Count
+             * @default 0
+             */
+            cited_by_count: number;
+            /**
+             * N Citing
+             * @default 0
+             */
+            n_citing: number;
+            /**
+             * Url
+             * @default
+             */
+            url: string;
         };
         /** PaperDetail */
         PaperDetail: {
@@ -1717,11 +2018,6 @@ export interface components {
             match_level: number | null;
             /** Sources */
             sources: string[];
-            /**
-             * Is New
-             * @default false
-             */
-            is_new: boolean;
             /**
              * In Collection
              * @default true
@@ -2393,6 +2689,61 @@ export interface components {
             /** Mitigation */
             mitigation: string;
         };
+        /** RoadmapOut */
+        RoadmapOut: {
+            /** Key */
+            key: string;
+            /** Query */
+            query: string;
+            /** Order Basis */
+            order_basis: string;
+            /**
+             * N Citations
+             * @default 0
+             */
+            n_citations: number;
+            /** Stages */
+            stages: components["schemas"]["RoadmapStage"][];
+        };
+        /** RoadmapStage */
+        RoadmapStage: {
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Title */
+            title: string;
+            /**
+             * Purpose
+             * @default
+             */
+            purpose: string;
+            /** Topics */
+            topics: string[];
+            /** Papers */
+            papers: components["schemas"]["ReadingItem"][];
+            /** Subtopic */
+            subtopic: number | null;
+            /**
+             * N Papers
+             * @default 0
+             */
+            n_papers: number;
+            /**
+             * N Open Problems
+             * @default 0
+             */
+            n_open_problems: number;
+            /**
+             * Entry
+             * @default
+             */
+            entry: string;
+            /** Concepts */
+            concepts: components["schemas"]["Concept"][];
+            /** Builds On */
+            builds_on: components["schemas"]["BuildsOn"][];
+        };
         /** Scores */
         Scores: {
             /**
@@ -2466,38 +2817,15 @@ export interface components {
              */
             n_exact_total: number;
             /**
-             * About Total
-             * @default 0
-             */
-            about_total: number;
-            /** Source Totals */
-            source_totals: {
-                [key: string]: number;
-            };
-            /** Source Status */
-            source_status: {
-                [key: string]: string;
-            };
-            /**
              * Has More
              * @default false
              */
             has_more: boolean;
             /**
-             * Live
-             * @default false
-             */
-            live: boolean;
-            /**
-             * Live Seconds
+             * N Searched
              * @default 0
              */
-            live_seconds: number;
-            /**
-             * N Found Online
-             * @default 0
-             */
-            n_found_online: number;
+            n_searched: number;
             /**
              * Ambiguous
              * @default false
@@ -2528,8 +2856,6 @@ export interface components {
              * @default
              */
             db: string;
-            /** Live Sources */
-            live_sources: string[];
         };
         /** SimilarOut */
         SimilarOut: {
@@ -2589,13 +2915,6 @@ export interface components {
             /** Error */
             error: string | null;
             release: components["schemas"]["ReleaseInfo"] | null;
-            /**
-             * Live Search
-             * @default false
-             */
-            live_search: boolean;
-            /** Live Sources */
-            live_sources: string[];
             llm: components["schemas"]["LLMStatus"];
             /**
              * Persistence
@@ -2848,11 +3167,6 @@ export interface components {
              * @default true
              */
             in_collection: boolean;
-            /**
-             * Is New
-             * @default false
-             */
-            is_new: boolean;
             /** Sim */
             sim: number | null;
             /**
@@ -3033,8 +3347,6 @@ export interface operations {
                 min_citations?: number;
                 venue_only?: boolean;
                 sort?: "relevance" | "newest" | "most_cited" | "citation_velocity";
-                /** @description Also query live sources (slower) */
-                live?: boolean;
                 pages?: number;
             };
             header?: never;
@@ -3274,6 +3586,37 @@ export interface operations {
             };
         };
     };
+    get_roadmap_api_topics__key__roadmap_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoadmapOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     gap_types_api_gaps_types_get: {
         parameters: {
             query?: never;
@@ -3294,6 +3637,76 @@ export interface operations {
                             [key: string]: string;
                         };
                     };
+                };
+            };
+        };
+    };
+    browse_gaps_api_gaps_get: {
+        parameters: {
+            query?: {
+                field?: string;
+                area?: number | null;
+                type?: string;
+                novelty?: "" | "novel" | "partially_explored" | "not_checked";
+                confidence?: "" | "high" | "medium";
+                beginner?: boolean;
+                q?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GapBrowseOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    gap_card_api_gaps_card__gap_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gap_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GapListItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -4289,7 +4702,7 @@ export interface operations {
             };
         };
     };
-    map_payload_api_map_get: {
+    map_areas_api_map_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -4304,9 +4717,104 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["MapOut"];
+                };
+            };
+        };
+    };
+    map_area_api_map_area__cid__get: {
+        parameters: {
+            query?: {
+                /** @description paper ids to add, comma separated */
+                include?: string;
+            };
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MapPapersOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    map_topic_api_map_topic__key__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MapPapersOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    map_paper_api_map_paper_get: {
+        parameters: {
+            query: {
+                id: string;
+                k?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MapPaperOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -4329,9 +4837,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["MapPaper"][];
                 };
             };
             /** @description Validation Error */

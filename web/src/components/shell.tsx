@@ -21,16 +21,16 @@ export function Logo({ className }: { className?: string }) {
 }
 
 const PRIMARY = [
-  { href: "/", label: "Start", match: (p: string) => p === "/" || p.startsWith("/topic") || p.startsWith("/plan") },
-  { href: "/search", label: "Search papers", match: (p: string) => p.startsWith("/search") || p.startsWith("/paper") },
+  { href: "/", label: "Start", match: (p: string) => p === "/" || p.startsWith("/topic") },
+  { href: "/map", label: "Map", match: (p: string) => p.startsWith("/map") },
+  { href: "/gaps", label: "Open problems", match: (p: string) => p.startsWith("/gaps") || p.startsWith("/plan") },
+  { href: "/search", label: "Search", match: (p: string) => p.startsWith("/search") || p.startsWith("/paper") },
   { href: "/ask", label: "Ask", match: (p: string) => p.startsWith("/ask") },
   { href: "/projects", label: "Projects", match: (p: string) => p.startsWith("/projects") },
 ];
-const EXPLORE = [
-  { href: "/map", label: "Research map", note: "Every paper placed by meaning" },
-  { href: "/areas", label: "Research areas", note: "The collection's main areas" },
+const MORE = [
+  { href: "/areas", label: "Research areas", note: "Every area, with its size and trend" },
   { href: "/trends", label: "Trends", note: "Which areas grow, and how crowded they are" },
-  { href: "/evaluate", label: "Judge search results", note: "Label relevance to measure search quality" },
   { href: "/about", label: "How it works", note: "Data, methods and limits" },
 ];
 
@@ -62,7 +62,7 @@ function ThemeToggle() {
   );
 }
 
-function ExploreMenu({ pathname }: { pathname: string }) {
+function MoreMenu({ pathname }: { pathname: string }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => setOpen(false), [pathname]);
@@ -77,7 +77,7 @@ function ExploreMenu({ pathname }: { pathname: string }) {
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
-  const active = EXPLORE.some((e) => pathname.startsWith(e.href));
+  const active = MORE.some((e) => pathname.startsWith(e.href));
   return (
     <div className="relative" ref={ref}>
       <button
@@ -88,11 +88,11 @@ function ExploreMenu({ pathname }: { pathname: string }) {
           active ? "text-pen" : "text-ink-2 hover:bg-surface-2 hover:text-ink",
         )}
       >
-        Explore <ChevronDown className={clsx("size-4 transition-transform", open && "rotate-180")} />
+        More <ChevronDown className={clsx("size-4 transition-transform", open && "rotate-180")} />
       </button>
       {open ? (
         <div className="absolute right-0 top-11 z-50 w-72 rounded-[10px] border border-line bg-surface p-1.5 shadow-[0_12px_32px_-12px_rgba(19,32,44,.35)]">
-          {EXPLORE.map((e) => (
+          {MORE.map((e) => (
             <Link key={e.href} href={e.href} className="block rounded-[7px] px-3 py-2 hover:bg-surface-2">
               <span className="block font-medium text-ink">{e.label}</span>
               <span className="block text-sm text-muted">{e.note}</span>
@@ -145,7 +145,7 @@ function Header() {
               {n.label}
             </Link>
           ))}
-          <ExploreMenu pathname={pathname} />
+          <MoreMenu pathname={pathname} />
         </nav>
         <div className="ml-auto flex items-center gap-1">
           <ActiveProject />
@@ -170,8 +170,9 @@ function Header() {
       </div>
       {mobile ? (
         <nav className="border-t border-line bg-surface px-4 py-3 md:hidden" aria-label="Main mobile">
-          {[...PRIMARY, ...EXPLORE].map((n) => (
-            <Link key={n.href} href={n.href} className="block rounded-[7px] px-3 py-2.5 font-medium text-ink hover:bg-surface-2">
+          {[...PRIMARY, ...MORE].map((n) => (
+            <Link key={n.href} href={n.href} aria-current={pathname === n.href ? "page" : undefined}
+                  className={clsx("block rounded-[7px] px-3 py-2.5 font-medium hover:bg-surface-2", pathname === n.href ? "bg-pen-soft text-pen" : "text-ink")}>
               {n.label}
             </Link>
           ))}
@@ -239,7 +240,7 @@ function StatusGate({ children }: { children: React.ReactNode }) {
           <Logo className="mx-auto size-10" />
           <p className="serif mt-4 text-xl text-ink">Opening the research collection</p>
           <p className="mt-1 flex items-center justify-center gap-2 text-sm text-muted">
-            <Spinner /> Loading papers, embeddings and the search index. This takes about half a minute after a restart.
+            <Spinner /> Loading papers, embeddings and the search index. This takes a few seconds after a restart.
           </p>
         </div>
       </div>
@@ -274,9 +275,9 @@ function Footer() {
     <footer className="mt-20 border-t border-line">
       <div className="mx-auto flex max-w-[1240px] flex-col gap-3 px-4 py-8 text-sm text-muted md:flex-row md:justify-between md:px-6">
         <p className="max-w-[70ch]">
-          Paper metadata from <a className="underline" href="https://arxiv.org" target="_blank" rel="noopener noreferrer">arXiv</a>,{" "}
-          <a className="underline" href="https://openalex.org" target="_blank" rel="noopener noreferrer">OpenAlex</a> and{" "}
-          <a className="underline" href="https://www.semanticscholar.org" target="_blank" rel="noopener noreferrer">Semantic Scholar</a>. Thank
+          Paper details from <a className="underline" href="https://arxiv.org" target="_blank" rel="noopener noreferrer">arXiv</a>, citation links from{" "}
+          <a className="underline" href="https://www.semanticscholar.org" target="_blank" rel="noopener noreferrer">Semantic Scholar</a> and{" "}
+          <a className="underline" href="https://openalex.org" target="_blank" rel="noopener noreferrer">OpenAlex</a>. Thank
           you to arXiv for use of its open access interoperability. Abstracts stay under each paper&apos;s licence. ScholarGrid
           helps you explore; it does not judge research value.
         </p>

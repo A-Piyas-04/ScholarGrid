@@ -7,23 +7,28 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { PlanExports, PlanView } from "@/components/plan";
 import { Container } from "@/components/shell";
-import { Button, Callout, EmptyState, ErrorState, JobProgress, Label, ListSkeleton, Select, Tag, Textarea } from "@/components/ui";
+import { Button, Callout, EmptyState, ErrorState, JobProgress, Label, LinkButton, ListSkeleton, Select, Tag, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
 import { topicHref } from "@/lib/format";
 import { useBuild } from "@/lib/hooks";
 import { useProject } from "@/lib/project";
-import type { GapCard, GapsResult, Job, PlanDocument, PlanOptions, ProjectDetail, Workspace } from "@/lib/types";
+import type { GapCard, GapListItem, GapsResult, Job, PlanDocument, PlanOptions, ProjectDetail, Workspace } from "@/lib/types";
 
 function useCard(ws: string | null, project: string | null, gap: string | null) {
+  // Without a topic or project, the card is one of the ready-made ones on the Open problems page.
   return useQuery({
     queryKey: ["plan-card", ws, project, gap],
-    enabled: !!gap && (!!ws || !!project),
-    queryFn: async (): Promise<{ card: GapCard; topic: string }> => {
+    enabled: !!gap,
+    queryFn: async (): Promise<{ card: GapCard; topic: string; area?: { id: number | null; name: string } }> => {
       if (ws) {
         const [g, w] = await Promise.all([api.get<GapsResult>(`/topics/${ws}/gaps`), api.get<Workspace>(`/topics/${ws}`)]);
         const card = [...g.cards, ...g.area_cards, ...g.already_explored].find((c) => c.id === gap);
         if (!card) throw new Error("This open problem is no longer in the topic's list. Open the topic again.");
         return { card, topic: w.query };
+      }
+      if (!project) {
+        const g = await api.get<GapListItem>(`/gaps/card/${gap}`);
+        return { card: g.card, topic: "", area: { id: g.area_id ?? null, name: g.area_name } };
       }
       const p = await api.get<ProjectDetail>(`/projects/${project}`);
       const saved = p.gaps.find((g) => g.gap_id === gap);
@@ -53,10 +58,10 @@ function PlanBuilder() {
     if (opts.data && weeks === null) setWeeks(opts.data.default_weeks);
   }, [opts.data, weeks]);
 
-  if (!gap || (!ws && !project))
+  if (!gap)
     return (
-      <EmptyState title="Pick an open problem first" action={<Link href="/" className="font-medium text-pen underline">Map a topic</Link>}>
-        Plans start from an open problem. Map a topic, open its open problems and choose “Make a plan for this”.
+      <EmptyState title="Pick an open problem first" action={<LinkButton href="/gaps" variant="primary">Browse open problems</LinkButton>}>
+        A plan starts from one open problem. Choose one and select “Make a plan for this”.
       </EmptyState>
     );
   if (card.isError) return <ErrorState error={card.error} title="The open problem couldn't be loaded" />;
@@ -85,8 +90,8 @@ function PlanBuilder() {
         <div>
           <p className="text-sm text-muted">
             Plan for an open problem in{" "}
-            <Link href={topicHref(topic, "problems")} className="text-pen underline underline-offset-2">
-              {topic || "your topic"}
+            <Link href={card.data.area ? (card.data.area.id == null ? "/gaps" : `/gaps?area=${card.data.area.id}`) : topicHref(topic, "problems")} className="text-pen underline underline-offset-2">
+              {card.data.area?.name ?? (topic || "your topic")}
             </Link>
           </p>
           <h1 className="serif mt-1 text-[1.5rem] leading-snug text-ink">{c.title}</h1>

@@ -29,7 +29,7 @@ const MODES: { id: Mode; label: string; placeholder: string; button: string; hel
     label: "Search papers",
     placeholder: "e.g. speculative decoding on mobile devices",
     button: "Search",
-    help: "Finds papers by meaning and by exact phrase, in the collection and live on arXiv, OpenAlex and Semantic Scholar.",
+    help: "Finds papers by meaning and by exact phrase.",
   },
   {
     id: "ask",
@@ -55,8 +55,8 @@ const EXAMPLES: Record<Mode, string[]> = {
 };
 
 const STEPS = [
-  { title: "Map the topic", body: "See the sub-problems inside your interest, each explained in plain language." },
-  { title: "Read first", body: "An ordered path: surveys, the foundations everyone cites, then the newest work." },
+  { title: "Follow the roadmap", body: "What to learn first, the papers others build on, then each sub-topic in order." },
+  { title: "See how papers connect", body: "A map of who cites whom, and which papers share the same sources or ideas." },
   { title: "Find open problems", body: "Problems authors say are unsolved, each with quoted evidence and a novelty check." },
   { title: "Plan the first project", body: "A starter plan with baselines, datasets, milestones and risks, ready to show a supervisor." },
 ];
@@ -178,7 +178,7 @@ export default function Home() {
                   , with open problems read from the full text of {fmtInt(r.n_extracted)} papers
                 </>
               ) : null}
-              . {status.data?.live_search ? "Search also asks arXiv, OpenAlex and Semantic Scholar live, so newer and older papers show up too." : null}{" "}
+              .{" "}
               <Link href="/about" className="text-pen underline underline-offset-2">
                 How it works
               </Link>

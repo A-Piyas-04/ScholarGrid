@@ -1,15 +1,17 @@
 /**
- * Layouts for the three map levels, all in a "world" coordinate space that the pan/zoom transform maps to the screen:
+ * Layouts for the map levels, all in a "world" coordinate space that the pan/zoom transform maps to the screen:
  *
- * 1. areas  – one bubble per research area, sized by papers, pushed apart so none overlap (a Dorling-style
- *             relaxation that keeps each bubble near its area's place in the 2D projection);
- * 2. area   – one area's most cited papers at their projected positions;
- * 3. paper  – a paper in the centre and its closest papers on two arcs (closer = more similar), so every title fits.
+ * 1. areas – one bubble per research area, sized by papers, pushed apart so none overlap (a Dorling-style
+ *            relaxation that keeps each bubble near its area's place in the 2D projection);
+ * 2. area  – one area's papers at their projected positions;
+ * 3. topic – a topic's papers packed by sub-topic, most cited in the middle of each group;
+ * 4. paper – one paper in the centre, what it builds on to the left and what builds on it to the right.
  *
  * Text is never scaled with zoom; labels are placed in screen space with a greedy collision pass that flips a label
  * to the other side of its dot (or drops it) instead of letting it overlap or run off the edge.
  */
-import type { Area, Paper } from "./types";
+import type { MapArea, MapGroup, MapPaper } from "@/lib/types";
+import { type Layer, RELATIONS, type Relation } from "./layers";
 
 export interface Transform {
   k: number;
@@ -29,28 +31,16 @@ export interface Bubble {
   r: number;
 }
 
-/** Non-overlapping area bubbles. Deterministic: same input, same picture. */
-export function layoutAreas(areas: Area[]): Bubble[] {
-  const src = areas.filter((a) => (a.rc ?? 0) > 0 && a.x != null && a.y != null);
-  if (!src.length) return [];
-  const xs = src.map((a) => a.x!);
-  const ys = src.map((a) => a.y!);
-  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  const span = Math.max(x1 - x0, y1 - y0) || 1;
-  const sx = (v: number) => ((v - x0) / span) * WORLD;
-  const sy = (v: number) => ((v - y0) / span) * WORLD;
-  const maxSize = Math.max(...src.map((a) => a.size), 1);
-  const w = ((x1 - x0) / span) * WORLD || WORLD;
-  const h = ((y1 - y0) / span) * WORLD || WORLD;
-  // Bubbles cover about a third of the projection's footprint: dense enough to read as a map, sparse enough to separate.
-  const unit = Math.sqrt((0.5 * w * h) / (Math.PI * src.reduce((s, a) => s + a.size / maxSize, 0)));
-  const nodes = src.map((a) => {
-    const x = sx(a.x!);
-    const y = sy(a.y!);
-    return { id: a.id, name: a.name, color: a.color, size: a.size, x, y, ox: x, oy: y,
-             r: Math.max(13, unit * Math.sqrt(a.size / maxSize)) };
-  });
-  const gap = 5;
+interface Placed {
+  x: number;
+  y: number;
+  r: number;
+  ox: number;
+  oy: number;
+}
+
+/** Push circles apart until none overlap, each staying as near its own place as it can. Deterministic. */
+function relax(nodes: Placed[], gap: number) {
   for (let it = 0; it < 420; it++) {
     for (let i = 0; i < nodes.length; i++) {
       const a = nodes[i];
@@ -66,28 +56,47 @@ export function layoutAreas(areas: Area[]): Bubble[] {
           dy = Math.sin(i + j);
           d = 1;
         }
-        const push = (min - d) / 2;
-        const ux = dx / d;
-        const uy = dy / d;
+        const push = min - d;
         const wa = b.r / (a.r + b.r);
-        const wb = a.r / (a.r + b.r);
-        a.x -= ux * push * wa * 2;
-        a.y -= uy * push * wa * 2;
-        b.x += ux * push * wb * 2;
-        b.y += uy * push * wb * 2;
+        a.x -= (dx / d) * push * wa;
+        a.y -= (dy / d) * push * wa;
+        b.x += (dx / d) * push * (1 - wa);
+        b.y += (dy / d) * push * (1 - wa);
       }
     }
-    const pull = it < 300 ? 0.012 : 0;
-    for (const n of nodes) {
-      n.x += (n.ox - n.x) * pull;
-      n.y += (n.oy - n.y) * pull;
-    }
+    if (it < 300)
+      for (const n of nodes) {
+        n.x += (n.ox - n.x) * 0.012;
+        n.y += (n.oy - n.y) * 0.012;
+      }
   }
+}
+
+/** Non-overlapping area bubbles. Deterministic: same input, same picture. */
+export function layoutAreas(src: MapArea[]): Bubble[] {
+  if (!src.length) return [];
+  const xs = src.map((a) => a.x);
+  const ys = src.map((a) => a.y);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const span = Math.max(x1 - x0, y1 - y0) || 1;
+  const sx = (v: number) => ((v - x0) / span) * WORLD;
+  const sy = (v: number) => ((v - y0) / span) * WORLD;
+  const maxSize = Math.max(...src.map((a) => a.size), 1);
+  const w = ((x1 - x0) / span) * WORLD || WORLD;
+  const h = ((y1 - y0) / span) * WORLD || WORLD;
+  // Bubbles cover about a third of the projection's footprint: dense enough to read as a map, sparse enough to separate.
+  const unit = Math.sqrt((0.5 * w * h) / (Math.PI * src.reduce((s, a) => s + a.size / maxSize, 0)));
+  const nodes = src.map((a) => {
+    const x = sx(a.x);
+    const y = sy(a.y);
+    return { id: a.id, name: a.name, color: a.color, size: a.size, x, y, ox: x, oy: y,
+             r: Math.max(13, unit * Math.sqrt(a.size / maxSize)) };
+  });
+  relax(nodes, 5);
   return nodes.map(({ id, name, color, size, x, y, r }) => ({ id, name, color, size, x, y, r }));
 }
 
 export interface Dot {
-  i: number;
   id: string;
   title: string;
   x: number;
@@ -95,8 +104,16 @@ export interface Dot {
   r: number; // screen pixels
   ci: number;
   year: string;
+  authors: string;
   color: string;
 }
+
+function toDot(p: MapPaper, x: number, y: number, color: string, logMax: number): Dot {
+  return { id: p.id, title: p.t, x, y, r: 3 + 6 * Math.sqrt(Math.log1p(p.ci) / logMax), ci: p.ci, year: p.d.slice(0, 4),
+           authors: p.au.replace(/; /g, ", "), color };
+}
+
+const logMaxOf = (papers: MapPaper[]) => Math.log1p(Math.max(...papers.map((p) => p.ci), 1));
 
 function quantiles(v: number[]): (x: number) => number {
   const sorted = [...v].sort((m, n) => m - n);
@@ -117,8 +134,7 @@ function quantiles(v: number[]): (x: number) => number {
  * outliers, so each axis blends the raw position with its rank (spreading clumps while keeping order) and the
  * outer 2% on each side is pulled in to the edge.
  */
-export function layoutAreaPapers(papers: Paper[], color: string, cap: number): Dot[] {
-  const top = [...papers].sort((a, b) => b.ci - a.ci).slice(0, cap);
+export function layoutAreaPapers(top: MapPaper[], color: string): Dot[] {
   if (!top.length) return [];
   const q = (v: number[], f: number) => [...v].sort((m, n) => m - n)[Math.round(f * (v.length - 1))];
   const xs = top.map((p) => p.x);
@@ -129,52 +145,105 @@ export function layoutAreaPapers(papers: Paper[], color: string, cap: number): D
   const clamp = (v: number) => Math.max(-0.04, Math.min(1.04, v));
   const ax = (v: number) => 0.5 * clamp((v - x0) / (x1 - x0 || 1)) + 0.5 * rx(v);
   const ay = (v: number) => 0.5 * clamp((v - y0) / (y1 - y0 || 1)) + 0.5 * ry(v);
-  const logMax = Math.log1p(Math.max(...top.map((p) => p.ci), 1));
-  return top.map((p) => ({
-    i: p.i, id: p.id, title: p.t, x: ax(p.x) * WORLD, y: ay(p.y) * WORLD * 0.72,
-    r: 3 + 6 * Math.sqrt(Math.log1p(p.ci) / logMax), ci: p.ci, year: p.d.slice(0, 4), color,
-  }));
+  const logMax = logMaxOf(top);
+  return top.map((p) => toDot(p, ax(p.x) * WORLD, ay(p.y) * WORLD * 0.72, color, logMax));
 }
 
-export interface EgoNode {
-  id: string;
-  title: string;
+export interface GroupShape {
+  id: number;
+  name: string;
+  color: string;
+  size: number;
   x: number;
   y: number;
   r: number;
-  sim: number;
-  side: "left" | "right";
-  ci: number;
-  year: string;
-  color: string;
-  inCollection: boolean;
 }
 
-/** The selected paper in the centre; neighbours alternate between a right and a left arc, ranked by similarity. */
-export function layoutEgo(neighbours: { id: string; title: string; sim: number; ci: number; year: string; color: string;
-  inCollection: boolean }[]): EgoNode[] {
-  const n = neighbours.length;
-  if (!n) return [];
-  const sims = neighbours.map((x) => x.sim);
-  const hi = Math.max(...sims);
-  const lo = Math.min(...sims);
-  const right = neighbours.filter((_, k) => k % 2 === 0);
-  const left = neighbours.filter((_, k) => k % 2 === 1);
-  const logMax = Math.log1p(Math.max(...neighbours.map((x) => x.ci), 1));
-  const place = (list: typeof neighbours, side: "left" | "right"): EgoNode[] =>
-    list.map((nb, k) => {
-      // Two arcs per side (-72°..-18° and 18°..72°) leave the horizontal band free for the centre paper's title.
-      const t = list.length === 1 ? 0.25 : k / (list.length - 1);
-      const u = t * 108;
-      const angle = ((u < 54 ? -72 + u : 18 + (u - 54)) * Math.PI) / 180;
-      const closeness = hi === lo ? 0.5 : (nb.sim - lo) / (hi - lo); // 1 = most similar
-      const radius = 150 + 170 * (1 - closeness);
-      // Height follows rank (even spacing, so titles on one side never collide); distance follows similarity.
-      const x = Math.max(70, Math.cos(angle) * radius) * (side === "right" ? 1 : -1);
-      const y = Math.sin(angle) * 235;
-      return { ...nb, x, y, r: 4 + 6 * Math.sqrt(Math.log1p(nb.ci) / logMax), side };
-    });
-  return [...place(right, "right"), ...place(left, "left")];
+/** A topic's papers, packed in a spiral per sub-topic (most cited in the middle). Dots keep the papers' order. */
+export function layoutTopic(papers: MapPaper[], groups: MapGroup[]): { dots: Dot[]; groups: GroupShape[] } {
+  const STEP = 15;
+  const members = groups.map((g) => papers.map((p, i) => ({ p, i })).filter(({ p }) => p.g === g.id).sort((a, b) => b.p.ci - a.p.ci));
+  const shown = groups.map((g, k) => ({ g, m: members[k] })).filter(({ m }) => m.length);
+  if (!shown.length) return { dots: [], groups: [] };
+  const mean = (v: number[]) => v.reduce((s, x) => s + x, 0) / v.length;
+  const cx = shown.map(({ m }) => mean(m.map(({ p }) => p.x)));
+  const cy = shown.map(({ m }) => mean(m.map(({ p }) => p.y)));
+  const radius = shown.map(({ m }) => STEP * Math.sqrt(m.length) + 16);
+  const area = radius.reduce((s, r) => s + Math.PI * r * r, 0);
+  const side = Math.sqrt(area * 1.7);
+  const at = (v: number, all: number[]) => (v - Math.min(...all)) / (Math.max(...all) - Math.min(...all) || 1);
+  const nodes = shown.map((_, k) => {
+    const x = at(cx[k], cx) * side * 1.25;
+    const y = at(cy[k], cy) * side * 0.7;
+    return { x, y, r: radius[k], ox: x, oy: y };
+  });
+  relax(nodes, 34);
+  const logMax = logMaxOf(papers);
+  const dots: Dot[] = new Array(papers.length);
+  shown.forEach(({ g, m }, k) =>
+    m.forEach(({ p, i }, n) => {
+      const d = STEP * Math.sqrt(n + 0.4);
+      const a = n * 2.399963; // golden angle: an even spiral
+      dots[i] = toDot(p, nodes[k].x + d * Math.cos(a), nodes[k].y + d * Math.sin(a), g.color, logMax);
+    }),
+  );
+  return { dots: dots.filter(Boolean), groups: shown.map(({ g, m }, k) => ({ id: g.id, name: g.name, color: g.color, size: m.length, x: nodes[k].x, y: nodes[k].y, r: nodes[k].r })) };
+}
+
+export interface EgoNode extends Dot {
+  side: "left" | "right";
+  relation: Relation;
+  value: number;
+  also: Relation[]; // further relations to the same paper
+}
+export interface EgoGroup {
+  relation: Relation;
+  side: "left" | "right";
+  x: number;
+  y: number;
+  n: number;
+}
+
+const ROW = 34;
+const SIDE: Record<Relation, "left" | "right"> = { cites: "left", shared: "left", cited_by: "right", similar: "right" };
+
+/**
+ * The selected paper at the origin. Left: what it cites, then papers sharing its references. Right: what cites it,
+ * then the closest in meaning. A paper with several relations is drawn once, under the first. On narrow screens all
+ * groups stack below the paper so titles have room.
+ */
+export function layoutEgo(papers: MapPaper[], relations: Record<string, number[][]>, on: Record<Layer, boolean>,
+  color: (area: number) => string, narrow: boolean): { nodes: EgoNode[]; groups: EgoGroup[] } {
+  const visible = RELATIONS.filter((r) => on[r === "cited_by" ? "cites" : r]);
+  const all = new Map<number, Relation[]>();
+  for (const rel of visible) for (const [i] of relations[rel] ?? []) all.set(i, [...(all.get(i) ?? []), rel]);
+  const logMax = logMaxOf(papers);
+  const cap = narrow ? 5 : visible.length <= 2 ? 12 : 8;
+  const columns: Record<"left" | "right", { rel: Relation; items: [number, number][] }[]> = { left: [], right: [] };
+  for (const rel of visible) {
+    const items = (relations[rel] ?? []).filter(([i]) => all.get(i)![0] === rel).slice(0, cap) as [number, number][];
+    if (items.length) columns[narrow ? "right" : SIDE[rel]].push({ rel, items });
+  }
+  const nodes: EgoNode[] = [];
+  const groups: EgoGroup[] = [];
+  for (const side of ["left", "right"] as const) {
+    const col = columns[side];
+    const rows = col.reduce((s, g) => s + g.items.length + 1.6, -0.6);
+    let y = narrow ? 70 : (-rows * ROW) / 2 + ROW / 2;
+    for (const g of col) {
+      const sign = side === "right" ? 1 : -1;
+      groups.push({ relation: g.rel, side, x: narrow ? 34 : sign * 190, y, n: g.items.length });
+      y += ROW * 0.9;
+      for (const [i, value] of g.items) {
+        const p = papers[i];
+        nodes.push({ ...toDot(p, narrow ? 34 : sign * 190, y, color(p.c), logMax), side, relation: g.rel, value,
+                     also: all.get(i)!.filter((r) => r !== g.rel) });
+        y += ROW;
+      }
+      y += ROW * 0.7;
+    }
+  }
+  return { nodes, groups };
 }
 
 // ---------------------------------------------------------------------------
