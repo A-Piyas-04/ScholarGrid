@@ -304,6 +304,97 @@ class WorkspaceOut(BaseModel):
     warnings: List[str] = Field(default_factory=list)
 
 
+class BuildsOn(BaseModel):
+    id: int
+    name: str
+    n: int                          # citations from this sub-topic's papers to that one's
+
+
+class RoadmapStage(BaseModel):
+    id: str
+    kind: str                       # prepare | foundations | subtopic | frontier | problems
+    title: str
+    purpose: str = ""
+    topics: List[str] = Field(default_factory=list)
+    papers: List[ReadingItem] = Field(default_factory=list)
+    subtopic: Optional[int] = None
+    n_papers: int = 0
+    n_open_problems: int = 0
+    entry: str = ""
+    concepts: List[Concept] = Field(default_factory=list)
+    builds_on: List[BuildsOn] = Field(default_factory=list)
+
+
+class RoadmapOut(BaseModel):
+    key: str
+    query: str
+    order_basis: str                # citations | dates: what the order of the sub-topics rests on
+    n_citations: int = 0
+    stages: List[RoadmapStage]
+
+
+# ---------------------------------------------------------------------------
+# Map (short names: a level can hold hundreds of papers)
+# ---------------------------------------------------------------------------
+class MapArea(BaseModel):
+    id: int
+    name: str
+    color: str
+    size: int
+    field: str = ""
+    x: float
+    y: float
+
+
+class MapOut(BaseModel):
+    version: str
+    areas: List[MapArea]
+    area_links: Dict[str, List[List[float]]]      # layer -> [area, area, strength 0..1]
+    links: Dict[str, int]                         # layer -> links in the whole collection
+    n_papers: int
+
+
+class MapPaper(BaseModel):
+    id: str
+    t: str                          # title
+    au: str                         # short authors
+    d: str                          # date
+    c: int                          # area, -1 = none
+    x: float
+    y: float
+    ci: int                         # citations
+    g: int = -1                     # sub-topic, on a topic map
+
+
+class MapGroup(BaseModel):
+    id: int
+    name: str
+    size: int
+
+
+class MapPapersOut(BaseModel):
+    papers: List[MapPaper]
+    links: Dict[str, List[List[float]]]           # layer -> [paper position, paper position, value]
+    total: int
+    groups: List[MapGroup] = Field(default_factory=list)
+
+
+class OutsideWork(BaseModel):
+    title: str
+    year: Optional[int] = None
+    cited_by_count: int = 0
+    n_citing: int = 0                             # papers in the collection that cite it
+    url: str = ""
+
+
+class MapPaperOut(BaseModel):
+    papers: List[MapPaper]                        # the selected paper first
+    relations: Dict[str, List[List[float]]]       # cites | cited_by | shared | similar -> [position, value]
+    totals: Dict[str, int]
+    links: Dict[str, List[List[float]]]
+    outside: List[OutsideWork] = Field(default_factory=list)
+
+
 class RecentTopic(BaseModel):
     key: str
     query: str

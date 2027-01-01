@@ -160,10 +160,49 @@ def test_areas_trends_map(client):
     assert client.get("/api/areas/99999").status_code == 404
     t = client.get("/api/trends").json()
     assert t["areas"] and t["corpus_monthly"] and t["quadrants"]
+
+
+def _check_links(body):
+    n = len(body["papers"])
+    for layer in ("cites", "shared", "similar"):
+        assert all(0 <= a < n and 0 <= b < n and a != b for a, b, _ in body["links"][layer]), layer
+
+
+def test_map_levels(client):
     m = client.get("/api/map").json()
-    assert m["papers"] and m["areas"] and "edges" in m
-    hl = client.get("/api/map/search", params={"q": "learning"}).json()
-    assert hl["items"] and all(len(i) == 2 for i in hl["items"])
+    assert m["areas"] and m["n_papers"] > 0
+    ids = {a["id"] for a in m["areas"]}
+    assert m["area_links"]["similar"] and all({a, b} <= ids and 0 < w <= 1 for a, b, w in m["area_links"]["similar"])
+    area = client.get(f"/api/map/area/{m['areas'][0]['id']}").json()
+    assert area["total"] == m["areas"][0]["size"] and area["links"]["similar"]
+    _check_links(area)
+    assert client.get("/api/map/area/99999").status_code == 404
+    assert client.get("/api/map/area/-1").status_code == 404
+    hits = client.get("/api/map/search", params={"q": "learning", "k": 10}).json()
+    assert hits and hits[0]["id"]
+    one = client.get("/api/map/paper", params={"id": hits[0]["id"], "k": 6}).json()
+    assert one["papers"][0]["id"] == hits[0]["id"] and one["relations"]["similar"]
+    assert all(pos > 0 for rel in one["relations"].values() for pos, _ in rel)
+    _check_links(one)
+    assert client.get("/api/map/paper", params={"id": "9999.99999"}).status_code == 404
+
+
+def test_topic_map_and_roadmap(client):
+    body = client.post("/api/topics", json={"query": "language models"}).json()
+    if not body["ready"]:
+        wait_job(client, body["job"])
+    key = body["key"]
+    ws = client.get(f"/api/topics/{key}").json()
+    tm = client.get(f"/api/map/topic/{key}").json()
+    assert len(tm["papers"]) == len(ws["papers"]) and {p["g"] for p in tm["papers"]} == {g["id"] for g in tm["groups"]}
+    _check_links(tm)
+    road = client.get(f"/api/topics/{key}/roadmap").json()
+    kinds = [s["kind"] for s in road["stages"]]
+    assert kinds[-1] == "problems" and road["order_basis"] in ("citations", "dates")
+    top = {s["id"] for s in ws["subtopics"] if s["parent"] is None}
+    assert {s["subtopic"] for s in road["stages"] if s["kind"] == "subtopic"} == top
+    listed = [p["paper_id"] for s in road["stages"] for p in s["papers"]]
+    assert listed and len(listed) == len(set(listed))      # every paper appears once
 
 
 def test_methodology_releases_settings(client):

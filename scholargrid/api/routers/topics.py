@@ -14,9 +14,10 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from ...workspace import build_workspace, load_cached, workspace_key
+from ...workspace.roadmap import build_roadmap
 from .. import serialize as ser
 from ..deps import state, track
-from ..schemas import JobStarted, RecentTopic, TopicIn, WorkspaceOut
+from ..schemas import JobStarted, RecentTopic, RoadmapOut, TopicIn, WorkspaceOut
 from ..state import AppState
 
 router = APIRouter(tags=["topics"])
@@ -76,6 +77,11 @@ def start_topic(body: TopicIn, request: Request, st: AppState = Depends(state)) 
 @router.get("/topics/{key}", response_model=WorkspaceOut)
 def get_topic(key: str, st: AppState = Depends(state)) -> Dict:
     return ser.workspace(require_ws(st, key))
+
+
+@router.get("/topics/{key}/roadmap", response_model=RoadmapOut)
+def get_roadmap(key: str, st: AppState = Depends(state)) -> Dict:
+    return build_roadmap(require_ws(st, key), st.require())
 
 
 @router.get("/topics", response_model=List[RecentTopic])

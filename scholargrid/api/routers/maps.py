@@ -1,32 +1,32 @@
-"""The research map: a bounded sample of the collection (most-cited papers per area) with similarity and
-bibliographic-coupling edges, for the Sigma.js view. Abstracts are not sent; the client fetches details on
-selection. Search matches outside the sample come back as ``extra`` papers so the client can add them."""
+"""The research map, loaded one level at a time so a collection of any size opens quickly.
+
+* ``/map``            areas and how strongly they are linked,
+* ``/map/area/{id}``  one area's papers,
+* ``/map/topic/{key}`` the papers of a topic, grouped by sub-topic,
+* ``/map/paper``      one paper: what it cites, what cites it, shared references, closest in meaning,
+* ``/map/search``     matching papers anywhere in the collection.
+
+Links always come by layer: ``cites`` (the first paper cites the second), ``shared`` (number of works both cite)
+and ``similar`` (closeness in meaning, 0 to 1).
+"""
 from __future__ import annotations
 
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Sequence
 
 import numpy as np
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from ...search import search
 from .. import serialize as ser
 from ..deps import state
+from ..schemas import MapOut, MapPaper, MapPapersOut, MapPaperOut
 from ..state import AppState
+from .topics import require_ws
 
 router = APIRouter(tags=["map"])
 
-
-def _select_nodes(bundle: Any, cap: int) -> np.ndarray:
-    df = bundle.df
-    n = len(df)
-    if n <= cap:
-        return np.arange(n)
-    order = df.assign(_i=np.arange(n)).sort_values("cited_by_count", ascending=False)
-    picks = []
-    for _, g in order.groupby("cluster_id", sort=False):
-        quota = max(1, int(round(cap * len(g) / n)))
-        picks.append(g["_i"].to_numpy()[:quota])
-    return np.sort(np.concatenate(picks)[:cap])
+_UNDIRECTED_PER_PAPER = 4          # keep each paper's strongest links; more only makes a hairball
+_MIN_SHARED = 2                    # one common reference says little
 
 
 def _short_authors(authors: str, n: int = 3) -> str:
@@ -34,101 +34,149 @@ def _short_authors(authors: str, n: int = 3) -> str:
     return "; ".join(names[:n]) + (" et al." if len(names) > n else "")
 
 
-def _paper(r: Any, p: int) -> Dict[str, Any]:
-    return {"i": p, "id": str(r.arxiv_id), "t": str(r.title), "au": _short_authors(str(r.authors or "")),
-            "d": r.date.strftime("%Y-%m-%d"), "c": int(r.cluster_id), "cat": str(r.primary_category),
-            "x": round(float(r.x2d), 4), "y": round(float(r.y2d), 4), "ci": int(r.cited_by_count),
-            "rf": int(r.reference_count), "v": str(r.venue or ""), "ab": ""}
+def _papers(b: Any, rows: Sequence[int], groups: Sequence[int] | None = None) -> List[Dict[str, Any]]:
+    sub = b.df.iloc[np.asarray(rows, dtype=int)]
+    out = []
+    for n, r in enumerate(sub.itertuples(index=False)):
+        out.append({"id": str(r.arxiv_id), "t": str(r.title), "au": _short_authors(str(r.authors or "")),
+                    "d": r.date.strftime("%Y-%m-%d"), "c": int(r.cluster_id), "x": round(float(r.x2d), 4),
+                    "y": round(float(r.y2d), 4), "ci": int(r.cited_by_count),
+                    "g": int(groups[n]) if groups is not None else -1})
+    return out
 
 
-def payload(st: AppState) -> Tuple[Dict[str, Any], Dict[int, int]]:
+def _links(b: Any, rows: Sequence[int]) -> Dict[str, List[List[float]]]:
+    links = b.links.among(rows, per_paper=_UNDIRECTED_PER_PAPER)
+    links["shared"] = [e for e in links["shared"] if e[2] >= _MIN_SHARED]
+    return links
+
+
+def _area_links(b: Any, layer: str, labels: np.ndarray, ids: np.ndarray) -> List[List[float]]:
+    """Share of each area pair's possible links that exist, as ``[area, area, strength 0..1]`` (pairs listed once)."""
+    csr = getattr(b.links, layer)
+    if not csr.nnz or len(ids) < 2:
+        return []
+    at = np.full(int(max(ids.max(), labels.max())) + 2, -1)
+    at[ids] = np.arange(len(ids))
+    g = at[labels]                                       # label -1 reads the last cell, which stays -1
+    a, c = np.repeat(g, csr.degree()), g[np.asarray(csr.idx)]
+    ok = (a >= 0) & (c >= 0) & (a != c)
+    k = len(ids)
+    m = np.bincount(a[ok] * k + c[ok], minlength=k * k).reshape(k, k).astype(float)
+    m = m + m.T
+    size = np.maximum(np.bincount(g[g >= 0], minlength=k), 1).astype(float)
+    m /= np.sqrt(np.outer(size, size))                   # otherwise the biggest areas look related to everything
+    top = m.max() or 1.0
+    keep = np.zeros_like(m, dtype=bool)
+    best = np.argsort(-m, axis=1)[:, :6]
+    keep[np.arange(k)[:, None], best] = True
+    i, j = np.nonzero(np.triu((keep | keep.T) & (m > 0), 1))
+    return [[int(ids[x]), int(ids[y]), round(float(m[x, y] / top), 4)] for x, y in zip(i, j)]
+
+
+@router.get("/map", response_model=MapOut)
+def map_areas(st: AppState = Depends(state)) -> Dict[str, Any]:
     b = st.require()
     key = ("map", b.path)
-    if key in st.map_cache:
-        return st.map_cache[key]
-    df, clusters = b.df, b.clusters_meta
-    colors = ser.area_colors(clusters, b)
-    keep = _select_nodes(b, int(st.cfg["app"]["max_graph_nodes"]))
-    pos = {int(orig): p for p, orig in enumerate(keep)}
-    sub = df.iloc[keep]
-    papers = [_paper(r, p) for p, r in enumerate(sub.itertuples(index=False))]
-    if not b.edges:
-        near = b.links.among(keep, ("similar",))["similar"]
-        edges = near
-        neighbors: Any = {}
-        for a, bb, w in near:
-            neighbors.setdefault(str(int(a)), []).append([int(bb), w])
-            neighbors.setdefault(str(int(bb)), []).append([int(a), w])
-    elif len(keep) == len(df):
-        edges, neighbors = b.edges, b.neighbors
-    else:
-        edges = [[pos[a], pos[bb], *rest] for a, bb, *rest in b.edges if a in pos and bb in pos]
-        neighbors = {str(pos[int(k)]): [[pos[j], s] for j, s in v if j in pos]
-                     for k, v in b.neighbors.items() if int(k) in pos}
-    count: Dict[int, int] = {}
-    cx: Dict[int, float] = {}
-    cy: Dict[int, float] = {}
-    for p in papers:
-        c = p["c"]
-        if c < 0:
-            continue
-        count[c] = count.get(c, 0) + 1
-        cx[c] = cx.get(c, 0.0) + p["x"]
-        cy[c] = cy.get(c, 0.0) + p["y"]
-    areas = []
-    for c in sorted(clusters.values(), key=lambda c: -int(c.get("size", 0))):
-        cid = int(c["cluster_id"])
-        rc = count.get(cid, 0)
-        a = {"id": cid, "name": ser.area_name(clusters, cid), "color": colors[cid], "size": int(c.get("size", 0)),
-             "rc": rc}
-        if rc:
-            a["x"], a["y"] = round(cx[cid] / rc, 4), round(cy[cid] / rc, 4)
-        areas.append(a)
-    paper_area = [p["c"] for p in papers]
-    pair_w: Dict[Tuple[int, int], float] = {}
-    for a, bb, w, *_ in edges:
-        ca, cb = paper_area[a], paper_area[bb]
-        if ca < 0 or cb < 0 or ca == cb:
-            continue
-        k = (ca, cb) if ca < cb else (cb, ca)
-        pair_w[k] = pair_w.get(k, 0.0) + float(w)
-    cats = sub["primary_category"].value_counts().head(30)
-    cited_share = float((sub["cited_by_count"] > 0).mean()) if len(sub) else 0.0
-    out = {"version": str(b.meta.get("generated_at", "")), "papers": papers, "edges": edges, "neighbors": neighbors,
-           "areas": areas, "areaEdges": [[a, bb, round(w, 3)] for (a, bb), w in pair_w.items()],
-           "categories": [[str(k), int(v)] for k, v in cats.items()],
-           "sizeBy": "citations" if cited_share >= 0.2 else "links", "corpusTotal": int(len(df)),
-           "renderedTotal": int(len(keep)), "maxAreaPapers": int(st.cfg["app"].get("max_area_papers", 400))}
-    st.map_cache[key] = (out, pos)
-    return out, pos
+    if key not in st.map_cache:
+        labels = b.df["cluster_id"].to_numpy().astype(int)
+        inside = b.df[labels >= 0]
+        mid = inside.groupby("cluster_id")[["x2d", "y2d"]].median()
+        colors = ser.area_colors(b.clusters_meta, b)
+        areas = []
+        for c in sorted(b.clusters_meta.values(), key=lambda c: -int(c.get("size", 0))):
+            cid = int(c["cluster_id"])
+            if cid in mid.index:
+                areas.append({"id": cid, "name": ser.area_name(b.clusters_meta, cid), "color": colors[cid],
+                              "size": int(c.get("size", 0)), "field": str(c.get("field") or ""),
+                              "x": round(float(mid.at[cid, "x2d"]), 4), "y": round(float(mid.at[cid, "y2d"]), 4)})
+        ids = np.array([a["id"] for a in areas], dtype=int)
+        st.map_cache[key] = {
+            "version": str(b.meta.get("generated_at", "")), "areas": areas, "n_papers": len(b.df),
+            "area_links": {n: _area_links(b, n, labels, ids) for n in ("cites", "shared", "similar")},
+            "links": b.links.counts()}
+    return st.map_cache[key]
 
 
-@router.get("/map")
-def map_payload(st: AppState = Depends(state)) -> Dict[str, Any]:
-    return payload(st)[0]
-
-
-@router.get("/map/search")
-def map_search(q: str = Query(..., min_length=1, max_length=300), k: int = Query(40, ge=1, le=200),
-               st: AppState = Depends(state)) -> Dict[str, Any]:
-    """Matches as ``[payload index, score]``; matches outside the sample are returned in ``extra`` with
-    indices continuing after the payload's papers, in the same order."""
+@router.get("/map/area/{cid}", response_model=MapPapersOut)
+def map_area(cid: int, include: str = Query("", max_length=4000, description="paper ids to add, comma separated"),
+             st: AppState = Depends(state)) -> Dict[str, Any]:
+    """The area's most-cited papers plus its newest ones, so recent work without citations is visible too."""
     b = st.require()
-    data, pos = payload(st)
+    rows = np.flatnonzero(b.df["cluster_id"].to_numpy() == cid)
+    if cid < 0 or not len(rows):
+        raise HTTPException(404, "This research area doesn't exist in the current collection.")
+    cap = int(st.cfg["app"]["max_area_papers"])
+    if len(rows) > cap:
+        cites = b.df["cited_by_count"].to_numpy()[rows]
+        dates = b.df["date"].to_numpy()[rows]
+        cited = np.lexsort((-dates.astype("int64"), -cites))[: cap * 3 // 4]
+        newest = np.argsort(-dates.astype("int64"), kind="stable")
+        newest = newest[~np.isin(newest, cited)][: cap - len(cited)]
+        shown = rows[np.concatenate([cited, newest])]
+    else:
+        shown = rows
+    extra = [i for i in b.rows_of([p for p in include.split(",") if p][:100]) if b.df["cluster_id"].iat[i] == cid]
+    shown = np.union1d(shown, np.array(extra, dtype=int)).astype(int)
+    return {"papers": _papers(b, shown), "links": _links(b, shown), "total": int(len(rows)), "groups": []}
+
+
+@router.get("/map/topic/{key}", response_model=MapPapersOut)
+def map_topic(key: str, st: AppState = Depends(state)) -> Dict[str, Any]:
+    b = st.require()
+    ws = require_ws(st, key)
+    papers = [p for p in ws.papers if p.bundle_index is not None and p.bundle_index < len(b.df)]
+    rows = [int(p.bundle_index) for p in papers]
+    return {"papers": _papers(b, rows, [p.subtopic for p in papers]), "links": _links(b, rows), "total": len(rows),
+            "groups": [{"id": s.id, "name": s.name, "size": s.size} for s in ws.top_level()]}
+
+
+@router.get("/map/paper", response_model=MapPaperOut)
+def map_paper(id: str = Query(..., min_length=3, max_length=80), k: int = Query(12, ge=1, le=40),
+              st: AppState = Depends(state)) -> Dict[str, Any]:
+    """The paper, its related papers by relation (strongest or most cited first) and the links among them."""
+    b = st.require()
+    i = b.row_of(id)
+    if i is None:
+        raise HTTPException(404, "This paper isn't in the collection, so it has no place on the map.")
+    links = b.links
+    cites = b.df["cited_by_count"].to_numpy()
+
+    def ranked(rows: np.ndarray, values: np.ndarray) -> List[List[float]]:
+        ok = rows != i
+        rows, values = rows[ok], values[ok]
+        order = np.argsort(-values, kind="stable")[:k]
+        return [[int(rows[o]), round(float(values[o]), 3)] for o in order]
+
+    found = {"cites": ranked(links.cites.row(i), cites[links.cites.row(i)]),
+             "cited_by": ranked(links.cited_by.row(i), cites[links.cited_by.row(i)]),
+             "shared": [e for e in ranked(links.shared.row(i), links.shared.values(i)) if e[1] >= _MIN_SHARED],
+             "similar": ranked(links.similar.row(i), links.similar.values(i))}
+    if not found["similar"]:
+        found["similar"] = [[int(r["bundle_index"]), round(float(r["sim"] or 0), 3)]
+                            for r in st.searcher.similar(id, k)["results"]]
+    rows = [i] + sorted({int(r) for rel in found.values() for r, _ in rel})
+    pos = {r: n for n, r in enumerate(rows)}
+    outside: List[Dict[str, Any]] = []
+    refs = links.refs.row(i) if links.has_references() else np.zeros(0, dtype=int)
+    if len(refs):
+        w = links.works.iloc[refs]
+        w = w[(w["row"] < 0) & w["title"].astype(bool)].sort_values("n_citing", ascending=False).head(k)
+        outside = [{"title": str(r.title), "year": int(r.year) if r.year and r.year > 0 else None,
+                    "cited_by_count": int(r.cited_by_count or 0), "n_citing": int(r.n_citing),
+                    "url": (f"https://arxiv.org/abs/{r.arxiv_id}" if r.arxiv_id else
+                            f"https://doi.org/{r.doi}" if r.doi else "")} for r in w.itertuples()]
+    return {"papers": _papers(b, rows),
+            "relations": {n: [[pos[int(r)], v] for r, v in rel] for n, rel in found.items()},
+            "totals": {"cites": int(links.cites.degree()[i]), "cited_by": int(links.cited_by.degree()[i])},
+            "links": _links(b, rows), "outside": outside}
+
+
+@router.get("/map/search", response_model=List[MapPaper])
+def map_search(q: str = Query(..., min_length=1, max_length=300), k: int = Query(60, ge=1, le=200),
+               st: AppState = Depends(state)) -> List[Dict[str, Any]]:
+    """Matching papers, best first."""
+    b = st.require()
     res = search(q, b.embedder, b.embeddings, b.df, b.labels, b.clusters_meta, top_k=k, bm25=b.bm25, index=b.index,
                  cfg=st.cfg, phrase_index=b.phrase, acronyms=b.acronyms)
-    items: List[List[float]] = []
-    extra: List[Dict[str, Any]] = []
-    nxt = len(data["papers"])
-    for r, i in zip(res["results"], res["result_indices"]):
-        score = float(r.get("sim") if r.get("sim") is not None else r.get("score") or 0.0)
-        if int(i) in pos:
-            items.append([pos[int(i)], round(score, 4)])
-        else:
-            row = next(b.df.iloc[[int(i)]].itertuples(index=False))
-            extra.append(_paper(row, nxt))
-            items.append([nxt, round(score, 4)])
-            nxt += 1
-    areas = {r["cluster_id"] for r in res["results"] if r["cluster_id"] != -1}
-    return {"query": res["query"], "items": items, "extra": extra, "ambiguous": len(areas) > 1,
-            "degraded": bool(res.get("degraded"))}
+    return _papers(b, [int(i) for i in res["result_indices"]])
