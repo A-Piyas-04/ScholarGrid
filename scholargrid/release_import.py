@@ -120,7 +120,7 @@ def verify_bundle(cfg: Config, directory: str, *, check_embedder: bool = True) -
             rep.error(f"checksum mismatch or missing file: {', '.join(bad[:5])}")
         rep.info["checksums"] = "verified" if not bad else "FAILED"
     else:
-        rep.warnings.append("no checksums.json; integrity not verified (the Kaggle release builder writes one)")
+        rep.warnings.append("no checksums.json; integrity not verified (the release builder writes one)")
 
     try:
         df = pd.read_parquet(os.path.join(directory, "papers.parquet"))
@@ -178,8 +178,12 @@ def verify_bundle(cfg: Config, directory: str, *, check_embedder: bool = True) -
                 if orphans:
                     rep.warnings.append(f"{t}: {orphans} rows reference papers not in the bundle")
             rep.info[t] = len(tab)
-    for opt in ("edges.json", "neighbors.json", "bm25_tf.npz", "ann.faiss"):
-        if not os.path.exists(os.path.join(directory, opt)):
+    # Newer bundles keep links and the keyword index as arrays on disk; older ones use the JSON and npz files.
+    has_links = os.path.isdir(os.path.join(directory, "links"))
+    has_bm25 = os.path.exists(os.path.join(directory, "serve", "bm25_vocab.json"))
+    for opt, covered in (("edges.json", has_links), ("neighbors.json", has_links), ("bm25_tf.npz", has_bm25),
+                         ("ann.faiss", has_links)):
+        if not covered and not os.path.exists(os.path.join(directory, opt)):
             rep.warnings.append(f"optional {opt} missing (the app rebuilds or degrades gracefully)")
 
     if check_embedder and rep.ok:
