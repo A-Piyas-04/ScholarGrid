@@ -1,0 +1,1 @@
+{"stage": "trial", "limit": 10000, "parts": 2, "finetune_pairs": 8000, "note": "measure speed, test every step, fine-tuning trial"}

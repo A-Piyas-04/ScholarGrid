@@ -1,14 +1,14 @@
-"""Jobs for Claude's cloud machines (4 CPUs, 16 GB, no GPU). See Docs/web-app/CLOUD_PIPELINE.md.
+"""Heavy build jobs, run on GitHub's machines by .github/workflows/collection-build.yml (4 CPUs, 16 GB, no GPU).
+See Docs/web-app/CLOUD_PIPELINE.md.
 
     python cloud/jobs.py fetch                          # inputs from the public GitHub release
     python cloud/jobs.py bench                          # which runtime embeds fastest, with the same vectors
     python cloud/jobs.py finetune                       # fine-tuning trial + vectors for the comparison
-    python cloud/jobs.py embed                          # the whole collection (about 75 min); resumable
-    python cloud/jobs.py analyze                        # areas, map, keyword index, names, trends
-    python cloud/jobs.py publish --name <job>           # send finished files back
+    python cloud/jobs.py embed --shard 0 --of 12        # one part of the collection; resumable
+    python cloud/jobs.py analyze --of 12                # areas, map, keyword index, names, trends
 
-Every job skips work that is already on disk and publishes as it goes, because a cloud machine may be paused or
-replaced at any time. Nothing here needs a key, and inputs contain only public arXiv text and an open model.
+Every job skips work that is already on disk. The workflow keeps the results as files of the run; download them with
+``gh run download``. Nothing here needs a key, and inputs contain only public arXiv text and an open model.
 """
 from __future__ import annotations
 
@@ -17,7 +17,6 @@ import hashlib
 import json
 import os
 import shutil
-import subprocess
 import sys
 import tarfile
 import time
@@ -34,7 +33,6 @@ WORK = os.environ.get("SG_WORK", os.path.join(os.path.expanduser("~"), "sg-work"
 IN, OUT = os.path.join(WORK, "in"), os.path.join(WORK, "out")
 INPUTS = ("papers.parquet", "model.tar.gz", "tag_names.json")
 CHUNK = 10_000
-PART = 45 * 1024 * 1024          # GitHub refuses files over 100 MB and warns above 50
 QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 
 
@@ -81,6 +79,19 @@ def texts_of(df: Any) -> List[str]:
 
 
 # -- embedding ---------------------------------------------------------------------------------
+def cpu_flags() -> List[str]:
+    try:
+        with open("/proc/cpuinfo", encoding="utf-8") as fh:
+            return next((ln.split(":")[1].split() for ln in fh if ln.startswith("flags")), [])
+    except OSError:
+        return []
+
+
+def pick_runtime(flags: Sequence[str]) -> str:
+    """bf16 is about 3x faster where the processor has it built in, and slower than plain torch where it does not."""
+    return "bf16" if {"amx_bf16", "avx512_bf16"} & set(flags) else "torch"
+
+
 def encoder(kind: str, path: str = "") -> Any:
     import torch
     from sentence_transformers import SentenceTransformer
@@ -127,15 +138,12 @@ def embed(shard: int, of: int, kind: str, limit: int, model_path: str) -> None:
     df = papers(limit, ("arxiv_id", "title", "abstract"))
     lo, hi = len(df) * shard // of, len(df) * (shard + 1) // of
     out = os.path.join(OUT, f"embed-{shard}")
-    if not limit and not os.path.isdir(out):
-        try:                                     # a replaced machine continues from what was already sent back
-            receive(f"embed-{shard}")
-        except subprocess.CalledProcessError:
-            say("nothing published yet; starting from the first paper")
     os.makedirs(out, exist_ok=True)
+    kind = pick_runtime(cpu_flags()) if kind == "auto" else kind
+    say("runtime:", kind)
     model, t0, done = None, time.time(), 0
     starts = list(range(lo, hi, CHUNK))
-    for n, s in enumerate(starts):
+    for s in starts:
         path = os.path.join(out, f"vec-{s:07d}.npy")
         if os.path.exists(path):
             continue
@@ -149,13 +157,9 @@ def embed(shard: int, of: int, kind: str, limit: int, model_path: str) -> None:
         rate = done / (time.time() - t0)
         say(f"shard {shard}: {min(s + CHUNK, hi) - lo} / {hi - lo} papers, {rate:.1f}/s, "
             f"about {(hi - s - len(part)) / rate / 60:.0f} min left")
-        if not limit and (n % 3 == 2 or s == starts[-1]):
-            publish(f"embed-{shard}")
     ids = hashlib.sha256("\n".join(df["arxiv_id"]).encode()).hexdigest()
     save(os.path.join(out, "shard.json"), {"shard": shard, "of": of, "from": lo, "to": hi, "papers_sha256": ids,
                                            "runtime": kind, "seconds": round(time.time() - t0)})
-    if not limit:
-        publish(f"embed-{shard}")
 
 
 # -- fine-tuning trial ---------------------------------------------------------------------------
@@ -196,10 +200,13 @@ def finetune(pairs: int, pool: int) -> None:
 
 
 # -- analysis ------------------------------------------------------------------------------------
-def _vectors(df: Any, limit: int, of: int) -> np.ndarray:
-    for s in range(0 if limit else of):
-        if not os.path.exists(os.path.join(OUT, f"embed-{s}", "shard.json")):
-            receive(f"embed-{s}")
+def _vectors(df: Any, of: int) -> np.ndarray:
+    ids = hashlib.sha256("\n".join(df["arxiv_id"]).encode()).hexdigest()
+    for s in range(of):
+        with open(os.path.join(OUT, f"embed-{s}", "shard.json"), encoding="utf-8") as fh:
+            info = json.load(fh)
+        if (info["of"], info["papers_sha256"]) != (of, ids):
+            raise SystemExit(f"part {s} was made from a different paper list or split")
     files = sorted(os.path.join(r, f) for r, _, fs in os.walk(OUT) for f in fs if f.startswith("vec-"))
     files = list({os.path.basename(f): f for f in files}.values())
     v = np.concatenate([np.load(f) for f in sorted(files, key=os.path.basename)]).astype(np.float32)
@@ -222,7 +229,7 @@ def analyze(limit: int, areas: int, of: int) -> None:
     out = os.path.join(OUT, "analysis")
     os.makedirs(out, exist_ok=True)
     df = papers(limit)
-    x = _vectors(df, limit, of)
+    x = _vectors(df, of)
     times: Dict[str, float] = {}
 
     def done(name: str) -> bool:
@@ -290,8 +297,6 @@ def analyze(limit: int, areas: int, of: int) -> None:
         timed("keyword index", t)
     save(os.path.join(out, "analysis.json"), {"papers": len(df), "seconds": times,
                                               "papers_sha256": hashlib.sha256("\n".join(df["arxiv_id"]).encode()).hexdigest()})
-    if not limit:
-        publish("analysis")
 
 
 def _project(x: np.ndarray, idx: np.ndarray, sim: np.ndarray) -> np.ndarray:
@@ -304,105 +309,17 @@ def _project(x: np.ndarray, idx: np.ndarray, sim: np.ndarray) -> np.ndarray:
                      precomputed_knn=(self_idx, dist, None), n_jobs=-1).fit_transform(x)
 
 
-# -- results ------------------------------------------------------------------------------------
-def _git(*args: str, cwd: str = REPO) -> str:
-    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
-
-
-def publish(name: str) -> None:
-    """Commit ``out/<name>`` (large files split) to the branch ``claude/artifacts-<name>`` and push it."""
-    src = os.path.join(OUT, name)
-    branch, tree = f"claude/artifacts-{name}", os.path.join(WORK, "push", name)
-    if not os.path.isdir(tree):
-        os.makedirs(os.path.dirname(tree), exist_ok=True)
-        _git("worktree", "prune")
-        _git("worktree", "add", "--force", "--detach", tree, "HEAD")
-        _git("checkout", "--orphan", branch, cwd=tree)
-        _git("rm", "-rfq", "--cached", ".", cwd=tree)
-        for f in os.listdir(tree):
-            if f != ".git":
-                p = os.path.join(tree, f)
-                shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
-    manifest: Dict[str, Any] = {}
-    for root, _, files in os.walk(src):
-        for f in sorted(files):
-            if f.endswith(".tmp"):
-                continue
-            p = os.path.join(root, f)
-            rel = os.path.relpath(p, src).replace("\\", "/")
-            with open(p, "rb") as fh:
-                h, parts = hashlib.sha256(), 0
-                while block := fh.read(PART):
-                    h.update(block)
-                    dst = os.path.join(tree, f"{rel}.part{parts:03d}")
-                    if not (os.path.exists(dst) and os.path.getsize(dst) == len(block) and not rel.endswith(".json")):
-                        os.makedirs(os.path.dirname(dst), exist_ok=True)
-                        with open(dst, "wb") as w:
-                            w.write(block)
-                    parts += 1
-            manifest[rel] = {"parts": parts, "sha256": h.hexdigest(), "bytes": os.path.getsize(p)}
-    save(os.path.join(tree, "manifest.json"), manifest)
-    _git("add", "-A", "-f", cwd=tree)
-    if _git("status", "--porcelain", cwd=tree):
-        _git("-c", "user.name=ScholarGrid cloud job", "-c", "user.email=noreply@anthropic.com", "commit", "-qm",
-             f"Cloud results: {name}", cwd=tree)
-    for attempt in range(4):
-        try:
-            _git("push", "-q", "--force", "origin", f"HEAD:refs/heads/{branch}", cwd=tree)
-            say(f"published {len(manifest)} files to {branch}")
-            return
-        except subprocess.CalledProcessError as exc:
-            say("push failed:", exc.stderr[-300:])
-            time.sleep(20 * (attempt + 1))
-    say("Could not push; the files are still in", src)
-
-
-def receive(name: str, dest: str = "") -> str:
-    """Rebuild a published folder from its branch, checking every file."""
-    dest = dest or os.path.join(OUT, name)
-    branch = f"claude/artifacts-{name}"
-    _git("fetch", "-q", "--depth", "1", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}")
-    tmp = os.path.join(WORK, "recv", name)
-    shutil.rmtree(tmp, ignore_errors=True)
-    os.makedirs(tmp)
-    tar = os.path.join(tmp, "a.tar")
-    _git("archive", "-o", tar, f"origin/{branch}")
-    with tarfile.open(tar) as tf:
-        tf.extractall(tmp, filter="data")
-    os.remove(tar)
-    with open(os.path.join(tmp, "manifest.json"), encoding="utf-8") as fh:
-        manifest = json.load(fh)
-    for rel, info in manifest.items():
-        dst = os.path.join(dest, rel)
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
-        h = hashlib.sha256()
-        with open(dst + ".tmp", "wb") as out:
-            for i in range(info["parts"]):
-                with open(os.path.join(tmp, f"{rel}.part{i:03d}"), "rb") as fh:
-                    block = fh.read()
-                h.update(block)
-                out.write(block)
-        if h.hexdigest() != info["sha256"]:
-            raise SystemExit(f"{name}/{rel} is damaged")
-        os.replace(dst + ".tmp", dst)
-    shutil.rmtree(tmp, ignore_errors=True)
-    say(f"received {len(manifest)} files into {dest}")
-    return dest
-
-
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("job", choices=["fetch", "bench", "finetune", "embed", "analyze", "publish", "receive"])
+    ap.add_argument("job", choices=["fetch", "bench", "finetune", "embed", "analyze"])
     ap.add_argument("--shard", type=int, default=0)
     ap.add_argument("--of", type=int, default=1, help="split the embedding over this many machines")
-    ap.add_argument("--runtime", default="bf16", help="torch | bf16 (3x faster here, cosine above 0.9999)")
+    ap.add_argument("--runtime", default="auto", help="auto | torch | bf16 (vectors agree: cosine above 0.9999)")
     ap.add_argument("--model", default="", help="another model folder (a fine-tuned one)")
     ap.add_argument("--limit", type=int, default=0, help="use an even sample of this many papers (trial run)")
     ap.add_argument("--n", type=int, default=512, help="bench: papers; finetune: training pairs")
     ap.add_argument("--pool", type=int, default=6000, help="finetune: papers to compare the two models on")
     ap.add_argument("--areas", type=int, default=250)
-    ap.add_argument("--name", default="")
-    ap.add_argument("--dest", default="")
     a = ap.parse_args()
     if a.job == "fetch":
         fetch()
@@ -412,12 +329,8 @@ def main() -> None:
         finetune(a.n, a.pool)
     elif a.job == "embed":
         embed(a.shard, a.of, a.runtime, a.limit, a.model)
-    elif a.job == "analyze":
-        analyze(a.limit, a.areas, a.of)
-    elif a.job == "publish":
-        publish(a.name)
     else:
-        receive(a.name, a.dest)
+        analyze(a.limit, a.areas, a.of)
 
 
 if __name__ == "__main__":
