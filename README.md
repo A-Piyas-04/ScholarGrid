@@ -6,7 +6,7 @@ ScholarGrid helps beginner researchers (final-year undergraduates, new MSc and P
 computer science:
 
 1. **Map a topic.** Describe an interest; see its sub-problems explained in plain language.
-2. **Read first.** An ordered path: surveys, the foundations everyone cites, key recent work, the frontier.
+2. **Follow a roadmap.** Background, foundation papers, sub-topics in learning order, the frontier, open problems.
 3. **Find open problems.** Problems authors say are unsolved, untried method/problem pairs, narrow evaluations and
    conflicting results. Each comes with quoted evidence, a novelty check against recent papers, and the reasons it
    might *not* be a gap.
@@ -14,16 +14,19 @@ computer science:
    week-by-week timeline, risks, and an email to a supervisor.
 5. **Keep it.** Projects hold saved papers (with reading status, tags, notes), open problems, plans and notes.
 
-It also offers semantic paper search (collection + live arXiv, OpenAlex and Semantic Scholar), a cited research-brief
-assistant, a map of the whole collection, research areas and trends, and a page for judging search quality.
+It also offers semantic paper search, a cited research-brief assistant, a layered map (citations, shared references,
+similar papers), research areas and trends, and a page for judging search quality.
+
+Finding papers needs no outside service: search, maps, roadmaps and novelty checks use only the stored collection.
+Gemini or Groq is contacted only to write or judge text, and only if you add a key.
 
 ## Architecture
 
 ```
-offline (your computer or Kaggle GPU)              online (your computer)
+offline (your computer + GitHub Actions)           online (your computer)
 ┌────────────────────────────────────┐   ┌───────────────────────────────────────────────────┐
 │ scholargrid.pipeline               │   │ web/  Next.js 15 · TypeScript · Tailwind 4         │
-│ kaggle/ notebooks 00–09            │   │        │ /api/* (proxied)                           │
+│ cloud/jobs.py (big builds, GitHub) │   │        │ /api/* (proxied)                           │
 │        ▼                           │   │        ▼                                            │
 │ versioned release bundle           │──►│ scholargrid/api  FastAPI: search, topics, open     │
 │ data/releases/<id>/ (+ manifest,   │   │   problems, plans, projects, map, trends, assistant│
@@ -38,7 +41,9 @@ offline (your computer or Kaggle GPU)              online (your computer)
   tasks (topic maps, open problems, plans, briefs) run as background jobs with progress.
 * **`scholargrid/assistant/`**: a controlled research-brief orchestrator (fixed tools, step budget, verified citations).
 * **`web/`**: the user interface. Types are generated from the API's OpenAPI schema.
-* **`kaggle/`**: GPU experiments (embedding models, hybrid retrieval, clustering, enrichment, trends) and a release
+* **`cloud/`**: the big collection build, run on GitHub's machines. What runs where, settings and results:
+  [`Docs/web-app/CLOUD_PIPELINE.md`](Docs/web-app/CLOUD_PIPELINE.md).
+* **`kaggle/`** (optional): GPU experiments (embedding models, hybrid retrieval, clustering, enrichment, trends) and a release
   builder whose output you import with one command. See [`kaggle/README.md`](kaggle/README.md).
 * **`app/`**: the previous Streamlit interface, kept as legacy until the web app is validated.
 
@@ -85,7 +90,7 @@ extractive briefs. The app says which one you are seeing. You can also paste you
 python -m scholargrid.release list                       # releases, * marks the served one
 python -m scholargrid.release rollback <id>              # serve an older release
 python -m scholargrid.release verify <dir|zip>           # check an external bundle against the app's contract
-python -m scholargrid.release import <dir|zip> --activate  # add a bundle built on Kaggle and serve it
+python -m scholargrid.release import <dir|zip> --activate  # add a bundle built elsewhere and serve it
 ```
 
 Releases are immutable folders with a manifest, checksums and a validation report. **Settings → Data releases** in
@@ -114,7 +119,7 @@ python -m scholargrid.api --openapi web/openapi.json && (cd web && npm run gen:a
 
 ## Measuring quality
 
-Search quality is judged with real graded labels: open **Explore → Judge search results** (`/evaluate`), grade
+Search quality is judged with real graded labels: open **Settings → Judge search results** (`/evaluate`), grade
 pooled results for benchmark queries, and the labels go to `configs/search_judgments.json`. The validation stage and
 the Kaggle notebooks use them; without them the reported search score is heuristic and the app says so.
 

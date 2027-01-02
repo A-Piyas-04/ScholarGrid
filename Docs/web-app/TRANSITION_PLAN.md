@@ -126,7 +126,7 @@ Status legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - [x] Orchestrator with tool budget, verified citations, uncertainty notes; API job; tests.
 - [x] Assistant UI page (`/ask`).
 
-### P8 Kaggle track
+### P8 Kaggle track (optional; replaced by P10)
 - [x] `kaggle/` notebooks 00–09 (`src/*.py` → `notebooks/*.ipynb` via `build_notebooks.py`), `sg_kaggle.py`, `configs/kaggle.yaml`, `kaggle/README.md` (step-by-step for first-time Kaggle users).
 - [x] Every notebook smoke-tested locally in QUICK mode on CPU (outputs in git-ignored `kaggle/_work/`); 04 ran against the live OpenAlex API (92.5% match on 200 papers); 08 built, checksummed, verified and re-imported a bundle.
 
@@ -134,6 +134,14 @@ Status legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - [x] Ran API + web together on the real 48k release; Playwright screenshots of every page, desktop/mobile/dark; real AI flows (topic map, open problems, plan, brief) exercised end to end.
 - [x] `next build` (16 routes), `tsc`, pytest, ruff, mypy.
 - [x] README rewrite, `web/README.md`, `scripts/dev.ps1` / `dev.sh`, CI `web` job (types up to date + build) and `api` extra in tests.
+
+### P10 Offline collection on GitHub Actions
+- [x] App serves large collections from disk (`scholargrid/serving.py`, `links.py`); live paper search removed.
+- [x] Roadmap tab, map layers (cites / shared references / similar), open-problem browser, phone layout, accessibility check.
+- [x] Build workflow (`collection-build.yml`, `cloud/jobs.py`), trial run, fine-tuning trial (not adopted), `scholargrid/assemble.py`.
+- [ ] Full build of 502,171 papers; citation download; check area and field names.
+- [ ] Combine, verify, compare with the current release, switch over; final screen review on the real data.
+- [ ] Ready-made open problems for every area. **Last, and only after the owner agrees to start.**
 
 ## 6. How to run (target)
 
@@ -153,21 +161,20 @@ cd web; npm install; npm run dev
 - 2026-11-23: P2–P5 done in `web/` (Next 15.5, React 19, Tailwind 4, TanStack Query 5, Sigma 3). Pages: `/`, `/search`, `/paper`, `/topic`, `/plan`, `/ask`, `/projects`, `/projects/[id]`, `/map`, `/areas`, `/areas/[id]`, `/trends`, `/about`, `/settings`, `/evaluate`. Design: graph-paper + ink + highlighter tokens (globals.css), Newsreader + Schibsted Grotesk. Verified against the real 48k release (topic build ~45 s with live sources + Gemini labels).
 - 2026-11-23: P6–P9 done. Fixed along the way: Windows race in `save_json` (unique temp names + retry) that failed concurrent live searches; tests leaking into the real `data/app.db` because `.env` sets `SCHOLARGRID_DB_URL` (now isolated in `conftest.make_config`; leaked rows removed, backup at `data/app.db.bak-2026-11-23`); grouped citations "[P3, P4]" in briefs.
 
+- 2027-01-02: P10 mostly done; details, settings and results in `CLOUD_PIPELINE.md`. The big build runs on GitHub Actions. Packages with known security problems updated; CI is green again.
+
 ## 8. What is left for the user
 
-1. **Commit and push** the `upgrade-use-case` branch (the Kaggle notebooks clone it from GitHub).
-2. **Judge search results** in the app (`/evaluate`): at least 40 queries, ~15 papers each, then commit
+1. **Judge search results** in the app (`/evaluate`): at least 40 queries, ~15 papers each, then commit
    `configs/search_judgments.json`. Without this every model comparison is provisional.
-3. **Run the Kaggle notebooks** 00 → 08 (`kaggle/README.md`), download the release zip, then
-   `python -m scholargrid.release import <zip> --activate`.
-4. Optional: add `GEMINI_API_KEY` / `GROQ_API_KEY` to `.env` if not already there; remove the legacy Streamlit app
+2. **Decide when to generate the ready-made open problems** (P10).
+3. Optional: add `GEMINI_API_KEY` / `GROQ_API_KEY` to `.env` if not already there; remove the legacy Streamlit app
    (`app/`, Streamlit deps) once the web app has replaced it for you.
 
 ## 9. Known limits / next ideas
 
 * Old Streamlit-era projects with no owner (capability links) are not listed by the local app; none existed in
   `data/app.db` at transition time.
-* Typed citation edges (`edges_typed.parquet` from notebook 06) are produced but the map does not style them yet.
 * Generating open problems for a topic takes ~10–15 minutes on free-tier rate limits (results are cached for 72 h).
 - 2026-11-26: Research map redesigned as an atlas (`web/src/components/map/{MapView.tsx,atlas.ts}`): density territories
   per area (d3-contour) on a canvas layer under the dots, region labels and paper titles placed in one collision pass
