@@ -4,8 +4,9 @@ name: Collection build
 # settings in that file. Results are kept as files of the run (see Docs/web-app/CLOUD_PIPELINE.md). No keys are used.
 on:
   push:
-    branches: [upgrade-use-case]
+    branches: [main]
     paths: [cloud/run.json]
+  workflow_dispatch:
 
 permissions:
   contents: read
