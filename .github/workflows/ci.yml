@@ -37,7 +37,7 @@ jobs:
         run: pip install -e ".[app,api,dev,llm,fulltext,db]" duckdb faiss-cpu
       - name: Unit, integration, API and app smoke tests
         run: pytest --cov --cov-report=term --cov-report=xml
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: coverage
@@ -105,7 +105,7 @@ jobs:
       - run: pip install -e ".[app,dev,llm,fulltext,db]" duckdb faiss-cpu
       - name: Full synthetic pipeline with gates
         run: python pipeline/run_pipeline.py --config configs/ci.yaml --no-publish
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: validation-report
           path: reports/
