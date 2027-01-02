@@ -20,11 +20,12 @@ uvicorn==0.54.0
 
 # Legacy Streamlit app
 plotly==6.1.2
-streamlit==1.54.0
-pillow==12.3.0  # transitive via streamlit; pinned for security fixes
+streamlit==1.69.0
+pillow==13.0.0  # transitive via streamlit; pinned for security fixes
 
 # Production analytical backends (production.yaml requires these)
-sentence-transformers==6.1.0
+sentence-transformers==6.3.0
+transformers==5.27.1  # pinned for security fixes
 umap-learn==0.5.12
 hdbscan==0.8.44
 faiss-cpu==1.15.1
@@ -37,14 +38,14 @@ openai==3.34.0
 # Full text (plan 02)
 beautifulsoup4==4.14.3
 lxml==6.1.2
-pypdf==6.21.0
+pypdf==7.4.2
 rapidfuzz==3.14.5
 
 # Persistence (plan 08); Postgres driver and Streamlit login for production (plan 11)
 sqlalchemy==2.1.4
 alembic==1.19.2
 psycopg[binary]==3.3.5
-Authlib==1.9.0
+Authlib==1.10.0
 
 # Optional: error tracking (enabled only when SENTRY_DSN is set)
 # sentry-sdk>=2.0

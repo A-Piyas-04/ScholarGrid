@@ -135,7 +135,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install pip-audit
-      - run: pip-audit -r requirements.txt --progress-spinner off
+      # CVE-2026-137940 has no fixed version yet and needs ImageMath, which this project never uses. Remove once fixed.
+      - run: pip-audit -r requirements.txt --progress-spinner off --ignore-vuln CVE-2026-137940
       - name: npm audit
         working-directory: app/components/explorer/frontend
         run: npm audit --omit=dev --audit-level=high
